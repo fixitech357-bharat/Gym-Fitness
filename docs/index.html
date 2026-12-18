@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Gym-Fitness — JourneyFitDaily</title>
+<meta name="description" content="JourneyFitDaily: multi-tenant gym management SaaS and fitness portal built with Next.js, Go and PostgreSQL." />
+<style>
+  :root { --bg:#0b1220; --card:#111b2e; --line:#1f2d45; --text:#e8eef8; --muted:#9fb0c8; --lime:#6fcf3f; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif; background:var(--bg); color:var(--text); line-height:1.6; }
+  a { color:var(--lime); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 22px; }
+  header { padding: 28px 0; display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; border-bottom:1px solid var(--line); }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:800; font-size:18px; }
+  .mark { width:34px; height:34px; border-radius:10px; background:var(--lime); display:inline-flex; align-items:center; justify-content:center; color:#08130a; font-weight:900; }
+  .btn { display:inline-block; padding:10px 16px; border-radius:10px; font-weight:700; text-decoration:none; font-size:14px; }
+  .btn-lime { background:var(--lime); color:#08130a; }
+  .btn-ghost { border:1px solid var(--line); color:var(--text); }
+  .hero { padding: 64px 0 40px; }
+  .eyebrow { color:var(--lime); font-size:12px; font-weight:800; letter-spacing:.14em; text-transform:uppercase; }
+  h1 { font-size: clamp(32px, 6vw, 54px); line-height:1.05; margin:12px 0 16px; letter-spacing:-.02em; }
+  h2 { font-size:24px; margin:0 0 14px; }
+  h3 { margin:0 0 6px; font-size:16px; }
+  p.lead { font-size:18px; color:var(--muted); max-width:720px; }
+  .cta { display:flex; gap:10px; flex-wrap:wrap; margin-top:22px; }
+  section { padding: 34px 0; border-top:1px solid var(--line); }
+  .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit, minmax(230px, 1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px; }
+  .card p { margin:0; color:var(--muted); font-size:14px; }
+  .pill { display:inline-block; font-size:11px; font-weight:700; color:var(--lime); border:1px solid rgba(111,207,63,.35); background:rgba(111,207,63,.08); padding:2px 8px; border-radius:999px; margin-bottom:8px; }
+  table { width:100%; border-collapse:collapse; font-size:14px; background:var(--card); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
+  tr:last-child td { border-bottom:0; }
+  code { background:#0f1a2c; border:1px solid var(--line); border-radius:6px; padding:2px 6px; font-size:13px; }
+  pre { background:#0f1a2c; border:1px solid var(--line); border-radius:12px; padding:14px; overflow:auto; font-size:13px; }
+  .note { background:rgba(249,115,22,.08); border:1px solid rgba(249,115,22,.3); color:#fcd9b8; border-radius:14px; padding:14px 16px; font-size:14px; }
+  footer { padding: 28px 0 48px; color:var(--muted); font-size:13px; border-top:1px solid var(--line); }
+  @media (max-width: 640px) { .table-scroll { overflow-x:auto; } table { min-width:560px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><span class="mark">J</span> JourneyFitDaily <span style="color:var(--muted); font-weight:500;">· Gym-Fitness</span></div>
+    <div style="display:flex; gap:8px;">
+      <a class="btn btn-ghost" href="https://github.com/fixitech357-bharat/Gym-Fitness">GitHub repo</a>
+      <a class="btn btn-lime" href="https://github.com/fixitech357-bharat/Gym-Fitness#readme">README</a>
+    </div>
+  </header>
+
+  <div class="hero">
+    <div class="eyebrow">White-label gym SaaS + fitness portal</div>
+    <h1>Run your gym. Coach your clients. Track your fitness.</h1>
+    <p class="lead">JourneyFitDaily is a multi-tenant gym management platform and direct-to-consumer fitness app. Every gym gets its own branded website, owner workspace, trainers, members, plans, payments, workouts and nutrition. Individual users get a full fitness portal.</p>
+    <div class="cta">
+      <a class="btn btn-lime" href="https://github.com/fixitech357-bharat/Gym-Fitness">View source code</a>
+      <a class="btn btn-ghost" href="#logins">Demo logins</a>
+      <a class="btn btn-ghost" href="#run">Run locally</a>
+    </div>
+  </div>
+
+  <section>
+    <h2>What is included</h2>
+    <div class="grid">
+      <div class="card"><span class="pill">Gym Owner</span><h3>Complete gym workspace</h3><p>Members, measurements, check-ins, memberships, trainers, staff, branches, plans, offers, workout &amp; diet builders, messages, announcements, reports, branding, domains and subscription billing.</p></div>
+      <div class="card"><span class="pill">Trainer</span><h3>Coaching workspace</h3><p>Assigned clients, progress, measurements, workout &amp; diet plans, client messaging and workout feedback.</p></div>
+      <div class="card"><span class="pill">Member / D2C</span><h3>Fitness portal</h3><p>Daily dashboard, workout plans &amp; templates, workout logs, nutrition plan, meal &amp; water logging, measurements, goals, assessments, messaging, article library, membership and privacy controls.</p></div>
+      <div class="card"><span class="pill">Super Admin</span><h3>Platform console</h3><p>Overview, gym approval, users, subscriptions, plans, analytics, audit logs, feature flags, broadcasts and scheduled jobs.</p></div>
+      <div class="card"><span class="pill">Public</span><h3>Branded gym websites</h3><p>Each gym gets a public site with its colours, plans, trainers, offers and an online join + checkout flow.</p></div>
+      <div class="card"><span class="pill">Security</span><h3>Multi-tenant by design</h3><p>PostgreSQL Row-Level Security, role-based permissions, tenant isolation, audit logs, health-data consent, data export and account deletion.</p></div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Technology</h2>
+    <div class="grid">
+      <div class="card"><h3>Frontend</h3><p>Next.js 15, React 19, TypeScript, Tailwind CSS, Recharts, Lucide.</p></div>
+      <div class="card"><h3>Backend</h3><p>Go REST API, chi router, JWT cookie sessions, bcrypt, pgx.</p></div>
+      <div class="card"><h3>Database</h3><p>PostgreSQL 18 with RLS, SQL migrations and demo seed data.</p></div>
+    </div>
+  </section>
+
+  <section id="logins">
+    <h2>Demo data &amp; logins</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>Role</th><th>Email</th><th>Password</th><th>Opens</th></tr></thead>
+        <tbody>
+          <tr><td>Super Admin</td><td><code>admin@journeyfitdaily.com</code></td><td><code>Admin@12345</code></td><td>/admin</td></tr>
+          <tr><td>Support Admin</td><td><code>support@journeyfitdaily.com</code></td><td><code>Admin@12345</code></td><td>/admin</td></tr>
+          <tr><td>Owner · Power Gym</td><td><code>owner@powergym.in</code></td><td><code>Owner@12345</code></td><td>/gym/power-gym/dashboard</td></tr>
+          <tr><td>Owner · FitZone</td><td><code>owner@fitzone.in</code></td><td><code>Owner@12345</code></td><td>/gym/fitzone/dashboard</td></tr>
+          <tr><td>Owner · Muscle Hub</td><td><code>owner@musclehub.in</code></td><td><code>Owner@12345</code></td><td>/gym/muscle-hub/dashboard</td></tr>
+          <tr><td>Owner · Zen Yoga (pending)</td><td><code>owner@zenyoga.in</code></td><td><code>Owner@12345</code></td><td>/gym/zen-yoga/dashboard</td></tr>
+          <tr><td>Trainer · Power Gym</td><td><code>trainer@powergym.in</code></td><td><code>Trainer@12345</code></td><td>/gym/power-gym/trainer</td></tr>
+          <tr><td>Trainer · FitZone</td><td><code>trainer@fitzone.in</code></td><td><code>Trainer@12345</code></td><td>/gym/fitzone/trainer</td></tr>
+          <tr><td>Trainer · Muscle Hub</td><td><code>trainer@musclehub.in</code></td><td><code>Trainer@12345</code></td><td>/gym/muscle-hub/trainer</td></tr>
+          <tr><td>Trainer · Zen Yoga</td><td><code>trainer@zenyoga.in</code></td><td><code>Trainer@12345</code></td><td>/gym/zen-yoga/trainer</td></tr>
+          <tr><td>Member · Power Gym</td><td><code>client@powergym.in</code></td><td><code>Client@12345</code></td><td>/app?gym=power-gym</td></tr>
+          <tr><td>Individual · Premium Pro</td><td><code>independent@journeyfitdaily.com</code></td><td><code>User@12345</code></td><td>/app</td></tr>
+          <tr><td>Individual · Free</td><td><code>dev@journeyfitdaily.com</code></td><td><code>User@12345</code></td><td>/app</td></tr>
+          <tr><td>Individual · Premium yearly</td><td><code>nina@journeyfitdaily.com</code></td><td><code>User@12345</code></td><td>/app</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="color:var(--muted); font-size:13px; margin-top:12px;">More trainers (<code>priya@powergym.in</code>, <code>vikram@powergym.in</code>, <code>megha@fitzone.in</code>, <code>nutrition@fitzone.in</code>, <code>nutrition@musclehub.in</code>, <code>nutrition@zenyoga.in</code>) use <code>Trainer@12345</code>. Seeded gym clients use <code>Member@12345</code>. Full list is in the README.</p>
+  </section>
+
+  <section id="run">
+    <h2>Run the full app locally</h2>
+    <pre><code># 1. Create the database using scripts/setup-db.sql, then:
+cd api
+go run ./cmd/migrate
+go run ./cmd/seed
+
+# 2. Start the Go API (port 8090)
+go run ./cmd/api
+
+# 3. Start the Next.js web app (port 3000)
+cd ../web
+npm install
+npm run dev</code></pre>
+    <div class="note"><strong>About this page:</strong> GitHub Pages only hosts static files. The full JourneyFitDaily app needs the Next.js server, Go API and PostgreSQL, so it runs locally or on a Node + Go + PostgreSQL host. This page is the project overview and demo-login reference.</div>
+  </section>
+
+  <footer>
+    <div>Gym-Fitness · JourneyFitDaily — multi-tenant gym SaaS and fitness portal.</div>
+    <div style="margin-top:6px;"><a href="https://github.com/fixitech357-bharat/Gym-Fitness">github.com/fixitech357-bharat/Gym-Fitness</a></div>
+  </footer>
+</div>
+</body>
+</html>
