@@ -133,10 +133,21 @@ All seed passwords are bcrypt-hashed. Gym owners, trainers and platform admins u
 
 ## Deployment
 
-This project is **not a static website**. It has three parts: Next.js frontend, Go API and PostgreSQL. GitHub Pages can only host static files, so it cannot run this app. Recommended hosting:
+This project is **not a static website**. It has three parts: Next.js frontend, Go API and PostgreSQL. GitHub Pages can only host static files, so it cannot run this app. The repo includes `api/Dockerfile`, `web/Dockerfile`, `docker-compose.yml` and `render.yaml` to make deployment easy.
 
-- **Frontend:** Vercel, Netlify or any Node.js host.
-- **API:** Render, Railway, Fly.io or a VPS.
-- **Database:** managed PostgreSQL from the same provider.
+### Run with Docker (local or any Docker host)
 
-Set `API_ORIGIN` for the web app to the public API URL and point the Next.js rewrite (or a reverse proxy) to it. Do not commit `.env` files or real payment keys.
+```bash
+docker compose up --build
+```
+
+This starts PostgreSQL (with the restricted app role), the Go API on port 8090 and the Next.js app on port 3000. Migrations and seed data run automatically on first start. Open `http://localhost:3000`.
+
+### Deploy free (no credit card)
+
+1. **Database:** Create a free Postgres on [Neon](https://neon.tech). Run `scripts/setup-db.sql` against it. Set `DATABASE_URL` and `ADMIN_DATABASE_URL` to the connection string.
+2. **API:** Deploy the `api/` folder as a Docker web service on [Render](https://render.com) free tier. Set env vars: `HOST=0.0.0.0`, `PORT=8080`, `APP_ENV=production`, `COOKIE_SECURE=true`, `AUTO_MIGRATE=true`, `WEB_URL=<frontend URL>`, `ALLOWED_ORIGINS=<frontend URL>`, `JWT_SECRET=<random>`, plus the database URLs.
+3. **Frontend:** Import the repo on [Vercel](https://vercel.com) (free). Set `API_ORIGIN` to your Render API URL (e.g. `https://journeyfit-api.onrender.com`).
+4. Open the Vercel URL and log in with any demo account.
+
+Set `API_ORIGIN` for the web app to the public API URL. The API binds to `HOST` (default `127.0.0.1` for local dev, set to `0.0.0.0` for containers and production). Do not commit `.env` files or real payment keys.

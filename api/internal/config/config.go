@@ -8,6 +8,7 @@ import (
 )
 
 type Config struct {
+	Host              string
 	Env               string
 	Port              string
 	DatabaseURL       string
@@ -31,6 +32,7 @@ type Config struct {
 func Load() Config {
 	_ = godotenv.Load()
 	_ = godotenv.Load("../.env")
+	host := get("HOST", "127.0.0.1")
 	env := get("APP_ENV", "development")
 	port := get("PORT", "8090")
 	if port == "0" {
@@ -38,6 +40,7 @@ func Load() Config {
 		port = "8090"
 	}
 	c := Config{
+		Host:              host,
 		Env:               env,
 		Port:              port,
 		DatabaseURL:       get("DATABASE_URL", "postgres://journeyfit_app:journeyfit_dev_password@127.0.0.1:5432/journeyfitdaily?sslmode=disable"),

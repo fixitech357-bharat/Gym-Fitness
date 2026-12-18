@@ -123,6 +123,15 @@ cd ../web
 npm install
 npm run dev</code></pre>
     <div class="note"><strong>About this page:</strong> GitHub Pages only hosts static files. The full JourneyFitDaily app needs the Next.js server, Go API and PostgreSQL, so it runs locally or on a Node + Go + PostgreSQL host. This page is the project overview and demo-login reference.</div>
+
+    <h3 style="margin-top:20px;">Deploy the full app (free, no credit card)</h3>
+    <ol style="color:var(--muted); font-size:14px; padding-left:20px;">
+      <li><strong>Database:</strong> Create a free Postgres on <a href="https://neon.tech">Neon</a> (no card). Run <code>scripts/setup-db.sql</code> against it, then set <code>DATABASE_URL</code> and <code>ADMIN_DATABASE_URL</code>.</li>
+      <li><strong>API (Go):</strong> Deploy the <code>api/</code> folder as a Docker web service on <a href="https://render.com">Render</a> free tier. Set <code>HOST=0.0.0.0</code>, <code>PORT=8080</code>, <code>APP_ENV=production</code>, <code>COOKIE_SECURE=true</code>, <code>WEB_URL</code> to your frontend URL, <code>ALLOWED_ORIGINS</code> to your frontend URL.</li>
+      <li><strong>Frontend (Next.js):</strong> Import the repo on <a href="https://vercel.com">Vercel</a> (free). Set <code>API_ORIGIN</code> to your Render API URL (e.g. <code>https://journeyfit-api.onrender.com</code>).</li>
+      <li>Open the Vercel URL, log in with any demo account above.</li>
+    </ol>
+    <p style="color:var(--muted); font-size:13px;">All deployment files are in the repo: <code>Dockerfile</code>s, <code>docker-compose.yml</code>, <code>render.yaml</code>. The API binds to <code>HOST</code> (default 127.0.0.1 for local dev, set to 0.0.0.0 for containers).</p>
   </section>
 
   <footer>

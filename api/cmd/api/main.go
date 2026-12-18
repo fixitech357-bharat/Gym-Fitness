@@ -59,7 +59,7 @@ func main() {
 		}
 	}()
 
-	addr := "127.0.0.1:" + cfg.Port
+	addr := cfg.Host + ":" + cfg.Port
 	httpSrv := &http.Server{
 		Addr:              addr,
 		Handler:           srv.Router(),

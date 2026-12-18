@@ -1,0 +1,55 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: journeyfitdaily
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./scripts/docker-init-db.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./api
+    environment:
+      APP_ENV: production
+      HOST: "0.0.0.0"
+      PORT: "8080"
+      DATABASE_URL: postgres://journeyfit_app:journeyfit_dev_password@db:5432/journeyfitdaily?sslmode=disable
+      ADMIN_DATABASE_URL: postgres://postgres:postgres@db:5432/journeyfitdaily?sslmode=disable
+      JWT_SECRET: change-me-in-production
+      WEB_URL: http://localhost:3000
+      ROOT_DOMAIN: localhost
+      AUTO_MIGRATE: "true"
+      COOKIE_SECURE: "false"
+      ALLOWED_ORIGINS: http://localhost:3000
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "8090:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads:/app/uploads
+
+  web:
+    build:
+      context: ./web
+    environment:
+      API_ORIGIN: http://api:8080
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  pgdata:
+  uploads:

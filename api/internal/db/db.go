@@ -125,6 +125,11 @@ func Migrate(ctx context.Context, admin *pgxpool.Pool, fsys fs.FS) error {
 		version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
 		return err
 	}
+	// Ensure the restricted app role exists (idempotent). Runs as the admin (superuser).
+	if _, err := admin.Exec(ctx, `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='journeyfit_app') THEN CREATE ROLE journeyfit_app LOGIN PASSWORD 'journeyfit_dev_password' NOSUPERUSER NOCREATEDB NOCREATEROLE; END IF; END $$`); err != nil {
+		return fmt.Errorf("ensure app role: %w", err)
+	}
+
 	entries, err := fs.ReadDir(fsys, ".")
 	if err != nil {
 		return err
