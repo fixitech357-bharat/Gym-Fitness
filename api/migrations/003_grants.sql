@@ -1,0 +1,9 @@
+-- Permissions for the restricted API role. RLS is still enforced on every table.
+GRANT USAGE ON SCHEMA platform, fitness TO journeyfit_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA platform TO journeyfit_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA fitness TO journeyfit_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA platform TO journeyfit_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA fitness TO journeyfit_app;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA platform GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO journeyfit_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA fitness GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO journeyfit_app;

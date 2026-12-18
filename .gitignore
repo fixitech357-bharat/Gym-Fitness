@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.log
+.env
+.env.local
+api/.env
+web/.env.local
+api/uploads/
+api/journeyfit-api.exe
+api/tmp/
+.DS_Store
