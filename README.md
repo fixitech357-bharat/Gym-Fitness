@@ -4,6 +4,12 @@ JourneyFitDaily (repo: **Gym-Fitness**) is a white-label multi-tenant gym manage
 
 It gives gym owners a complete workspace to run their business, trainers a workspace for their clients, members a fitness portal, and platform admins a central console to manage every gym and subscription.
 
+## Live links
+
+- **Project page (GitHub Pages):** https://fixitech357-bharat.github.io/Gym-Fitness/
+- **Source code:** https://github.com/fixitech357-bharat/Gym-Fitness
+- **Full app (Northflank):** the database is ready; the API and web services are not deployed yet. The live app URL will be added here after deployment. See [`deploy/northflank/README.md`](deploy/northflank/README.md).
+
 ## Features
 
 - **White-label gym websites** — every gym gets its own public site with branding, plans, trainers, offers and an online join flow.
