@@ -296,7 +296,7 @@ function JoinInner() {
                 </div>
               </div>
               <div className="flex items-start gap-2.5 rounded-2xl border border-slate-200 bg-white p-4 text-[12px] leading-relaxed text-slate-500 shadow-soft">
-                <ShieldCheck size={17} className="mt-0.5 shrink-0 text-emerald-600" /> Payments are processed securely. In this demo environment a sandbox checkout is used — no real money is charged.
+                <ShieldCheck size={17} className="mt-0.5 shrink-0 text-emerald-600" /> Payments use the UPI checkout. In this demo environment no real money is charged.
               </div>
             </div>
           </aside>

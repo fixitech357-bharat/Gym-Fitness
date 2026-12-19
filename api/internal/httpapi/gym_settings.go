@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -278,17 +279,28 @@ func (s *Server) handleUploadLogo(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, fail(400, "Only PNG, JPG and WebP images are allowed."))
 		return
 	}
-	dir := filepath.Join(s.cfg.UploadDir, "logos")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		writeErr(w, err)
-		return
+	var url string
+	if s.cfg.CloudinaryConfigured() {
+		cdnURL, cerr := s.uploadToCloudinary(r.Context(), data, "logos")
+		if cerr != nil {
+			log.Printf("cloudinary logo upload failed: %v", cerr)
+			writeErr(w, fail(502, "Could not upload the logo to image storage. Please try again."))
+			return
+		}
+		url = cdnURL
+	} else {
+		dir := filepath.Join(s.cfg.UploadDir, "logos")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			writeErr(w, err)
+			return
+		}
+		filename := tc.TenantID.String() + "-" + randomHex(6) + ext
+		if err := os.WriteFile(filepath.Join(dir, filename), data, 0o644); err != nil {
+			writeErr(w, err)
+			return
+		}
+		url = "/api/backend/uploads/logos/" + filename
 	}
-	filename := tc.TenantID.String() + "-" + randomHex(6) + ext
-	if err := os.WriteFile(filepath.Join(dir, filename), data, 0o644); err != nil {
-		writeErr(w, err)
-		return
-	}
-	url := "/api/backend/uploads/logos/" + filename
 	var oldLogo string
 	_ = s.db.Admin.QueryRow(r.Context(), `SELECT COALESCE(logo_url,'') FROM platform.branding_settings WHERE tenant_id=$1`, tc.TenantID).Scan(&oldLogo)
 	_, err = s.db.Admin.Exec(r.Context(), `INSERT INTO platform.branding_settings (tenant_id, logo_url) VALUES ($1,$2)
@@ -298,7 +310,7 @@ func (s *Server) handleUploadLogo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasPrefix(oldLogo, "/api/backend/uploads/logos/") {
-		_ = os.Remove(filepath.Join(dir, filepath.Base(oldLogo)))
+		_ = os.Remove(filepath.Join(s.cfg.UploadDir, "logos", filepath.Base(oldLogo)))
 	}
 	s.auditReq(r, &tc.TenantID, "gym.logo_uploaded", "tenant", tc.TenantID.String(), map[string]any{"url": url})
 	writeJSON(w, 200, map[string]any{"logo_url": url})
@@ -504,7 +516,7 @@ func (s *Server) handleGetGymSubscription(w http.ResponseWriter, r *http.Request
 		}
 		invRows.Close()
 	}
-	writeJSON(w, 200, map[string]any{"subscription": sub, "plans": plans, "invoices": invoices, "usage": map[string]any{"members": members, "trainers": trainers, "branches": branches}, "razorpay_configured": s.cfg.RazorpayConfigured()})
+	writeJSON(w, 200, map[string]any{"subscription": sub, "plans": plans, "invoices": invoices, "usage": map[string]any{"members": members, "trainers": trainers, "branches": branches}, "payment_mode": "upi"})
 }
 
 type gymCheckoutReq struct {

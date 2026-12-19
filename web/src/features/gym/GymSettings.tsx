@@ -464,7 +464,7 @@ function SubscriptionTab({ slug, subscription }: { slug: string; subscription: a
             );
           })}
         </div>
-        <p className="mt-4 text-[12px] text-slate-500">{data.razorpay_configured ? 'Razorpay is configured. You will complete payment on Razorpay’s secure checkout.' : 'Sandbox checkout is active in this environment — no real money is charged.'}</p>
+        <p className="mt-4 text-[12px] text-slate-500">UPI checkout is active. Payments are confirmed in demo mode for now — no real money is charged.</p>
       </Card>
     </div>
   );

@@ -117,7 +117,15 @@ func (p *Pools) WithAppTx(ctx context.Context, auth TxAuth, fn func(pgx.Tx) erro
 }
 
 // Migrate applies embedded SQL migrations once, in filename order.
-func Migrate(ctx context.Context, admin *pgxpool.Pool, fsys fs.FS) error {
+// appRole is the restricted database role used by the API (from DATABASE_URL
+// or APP_DB_ROLE). It works with both the default journeyfit_app role and a
+// managed-Postgres user supplied by a hosting platform.
+func Migrate(ctx context.Context, admin *pgxpool.Pool, fsys fs.FS, appRole string) error {
+	appRole = strings.TrimSpace(appRole)
+	if appRole == "" {
+		appRole = "journeyfit_app"
+	}
+	quotedRole := pgx.Identifier{appRole}.Sanitize()
 	if _, err := admin.Exec(ctx, `CREATE SCHEMA IF NOT EXISTS platform`); err != nil {
 		return err
 	}
@@ -125,9 +133,30 @@ func Migrate(ctx context.Context, admin *pgxpool.Pool, fsys fs.FS) error {
 		version text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
 		return err
 	}
-	// Ensure the restricted app role exists (idempotent). Runs as the admin (superuser).
-	if _, err := admin.Exec(ctx, `DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='journeyfit_app') THEN CREATE ROLE journeyfit_app LOGIN PASSWORD 'journeyfit_dev_password' NOSUPERUSER NOCREATEDB NOCREATEROLE; END IF; END $$`); err != nil {
-		return fmt.Errorf("ensure app role: %w", err)
+	// Ensure the restricted app role exists. The local default role is created
+	// automatically; managed databases usually already provide their own user.
+	var roleExists bool
+	if err := admin.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=$1)`, appRole).Scan(&roleExists); err != nil {
+		return fmt.Errorf("check app role: %w", err)
+	}
+	if !roleExists {
+		if appRole != "journeyfit_app" {
+			return fmt.Errorf("database role %q from DATABASE_URL does not exist", appRole)
+		}
+		if _, err := admin.Exec(ctx, `CREATE ROLE journeyfit_app LOGIN PASSWORD 'journeyfit_dev_password' NOSUPERUSER NOCREATEDB NOCREATEROLE`); err != nil {
+			return fmt.Errorf("ensure app role: %w", err)
+		}
+	}
+	// Best-effort setup for managed databases: allow the app role to connect and
+	// let the admin connection bypass RLS for auth and platform queries.
+	var currentDB, currentUser string
+	_ = admin.QueryRow(ctx, `SELECT current_database(), current_user`).Scan(&currentDB, &currentUser)
+	if currentDB != "" {
+		_, _ = admin.Exec(ctx, fmt.Sprintf(`GRANT CONNECT ON DATABASE %s TO %s`, pgx.Identifier{currentDB}.Sanitize(), quotedRole))
+	}
+	if currentUser != "" {
+		_, _ = admin.Exec(ctx, fmt.Sprintf(`ALTER ROLE %s BYPASSRLS`, pgx.Identifier{currentUser}.Sanitize()))
+		_, _ = admin.Exec(ctx, fmt.Sprintf(`GRANT %s TO %s`, quotedRole, pgx.Identifier{currentUser}.Sanitize()))
 	}
 
 	entries, err := fs.ReadDir(fsys, ".")
@@ -153,11 +182,14 @@ func Migrate(ctx context.Context, admin *pgxpool.Pool, fsys fs.FS) error {
 		if err != nil {
 			return err
 		}
+		// Migrations were written for the local journeyfit_app role. Point the
+		// grants at the configured app role (e.g. a Northflank database user).
+		sqlText := strings.ReplaceAll(string(sqlBytes), "journeyfit_app", quotedRole)
 		tx, err := admin.Begin(ctx)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, string(sqlBytes)); err != nil {
+		if _, err := tx.Exec(ctx, sqlText); err != nil {
 			_ = tx.Rollback(ctx)
 			return fmt.Errorf("migration %s: %w", name, err)
 		}

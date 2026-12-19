@@ -92,8 +92,6 @@ func (s *Server) Router() http.Handler {
 
 			r.Get("/payments/invoices/{id}", s.handleGetInvoice)
 			r.Post("/payments/invoices/{id}/pay", s.handlePayInvoice)
-			r.Post("/payments/invoices/{id}/razorpay/order", s.handleRazorpayOrder)
-			r.Post("/payments/invoices/{id}/razorpay/verify", s.handleRazorpayVerify)
 
 			// Member / D2C portal APIs
 			r.Route("/me", func(r chi.Router) {
@@ -325,10 +323,10 @@ func clientIP(r *http.Request) string {
 type ctxKey string
 
 const (
-	ctxUser             ctxKey = "user"
-	ctxTenant           ctxKey = "tenant"
-	ctxPlatformPerms    ctxKey = "platform_perms"
-	ctxPlatformRoles    ctxKey = "platform_roles"
+	ctxUser          ctxKey = "user"
+	ctxTenant        ctxKey = "tenant"
+	ctxPlatformPerms ctxKey = "platform_perms"
+	ctxPlatformRoles ctxKey = "platform_roles"
 )
 
 type AuthUser struct {

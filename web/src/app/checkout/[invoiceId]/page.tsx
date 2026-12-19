@@ -8,28 +8,18 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
-  CreditCard,
-  Landmark,
   Loader2,
   Lock,
   ReceiptText,
   ShieldCheck,
   Smartphone,
   TriangleAlert,
-  Wallet,
   XCircle,
 } from 'lucide-react';
 import Logo from '@/components/Logo';
 import { PageLoader } from '@/components/ui';
 import { api, apiUrl } from '@/lib/api';
 import { cx, formatDate, inr, statusTone } from '@/lib/format';
-
-const METHODS = [
-  { id: 'upi', label: 'UPI', desc: 'GPay, PhonePe, Paytm & more', icon: Smartphone },
-  { id: 'card', label: 'Card', desc: 'Credit or debit card', icon: CreditCard },
-  { id: 'netbanking', label: 'Netbanking', desc: 'All major Indian banks', icon: Landmark },
-  { id: 'wallet', label: 'Wallet', desc: 'Paytm, Amazon Pay & more', icon: Wallet },
-];
 
 function CheckoutInner() {
   const params = useParams<{ invoiceId: string }>();
@@ -41,8 +31,8 @@ function CheckoutInner() {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState('');
   const [loadError, setLoadError] = useState('');
-  const [method, setMethod] = useState('upi');
-  const [paying, setPaying] = useState<'success' | 'fail' | 'razorpay' | null>(null);
+  const [method] = useState('upi');
+  const [paying, setPaying] = useState<'success' | 'fail' | null>(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
 
@@ -88,60 +78,6 @@ function CheckoutInner() {
     } catch (e: any) {
       setError(e.message || 'Payment failed. Please try again.');
     } finally {
-      setPaying(null);
-    }
-  };
-
-  const payWithRazorpay = async () => {
-    setError('');
-    setPaying('razorpay');
-    try {
-      const order = await api(`/payments/invoices/${invoiceId}/razorpay/order`, { method: 'POST' });
-      if (order.already_paid) {
-        await load();
-        setSuccess(true);
-        setPaying(null);
-        return;
-      }
-      const loaded = await new Promise<boolean>((resolve) => {
-        if ((window as any).Razorpay) return resolve(true);
-        const s = document.createElement('script');
-        s.src = 'https://checkout.razorpay.com/v1/checkout.js';
-        s.onload = () => resolve(true);
-        s.onerror = () => resolve(false);
-        document.body.appendChild(s);
-      });
-      if (!loaded) throw new Error('Could not load Razorpay checkout. Check your internet connection.');
-      const rzp = new (window as any).Razorpay({
-        key: order.key_id,
-        amount: order.amount,
-        currency: order.currency || 'INR',
-        name: order.name || 'JourneyFitDaily',
-        description: order.description || invoice?.description,
-        order_id: order.order_id,
-        prefill: { name: order.prefill_name || '', email: order.prefill_email || '' },
-        theme: { color: '#6FCF3F' },
-        handler: async (resp: any) => {
-          try {
-            await api(`/payments/invoices/${invoiceId}/razorpay/verify`, {
-              method: 'POST',
-              body: { razorpay_order_id: resp.razorpay_order_id, razorpay_payment_id: resp.razorpay_payment_id, razorpay_signature: resp.razorpay_signature },
-            });
-            await load();
-            setSuccess(true);
-          } catch (e: any) {
-            setError(e.message || 'Payment verification failed. Please contact support.');
-          } finally {
-            setPaying(null);
-          }
-        },
-        modal: {
-          ondismiss: () => setPaying(null),
-        },
-      });
-      rzp.open();
-    } catch (e: any) {
-      setError(e.message || 'Could not start Razorpay checkout.');
       setPaying(null);
     }
   };
@@ -222,11 +158,11 @@ function CheckoutInner() {
               <Link href="/" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-slate-500 hover:text-slate-900"><ArrowLeft size={15} /> Back</Link>
               <p className="eyebrow mt-5 text-lime-600">Complete your payment</p>
               <h1 className="font-display mt-2 text-[30px] font-extrabold tracking-tight text-slate-900 sm:text-[36px]">Almost there!</h1>
-              <p className="mt-2 text-[14.5px] leading-relaxed text-slate-500">Choose how you&apos;d like to pay for your membership. Your invoice is reserved for 30 minutes.</p>
+              <p className="mt-2 text-[14.5px] leading-relaxed text-slate-500">Pay for your membership with UPI. Your invoice is reserved for 30 minutes.</p>
 
               {invoice?.status === 'failed' && (
                 <div className="mt-5 flex items-start gap-2.5 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-[13px] font-medium text-red-700">
-                  <TriangleAlert size={16} className="mt-0.5 shrink-0" /> Your last payment attempt failed. You can try again with any method below.
+                  <TriangleAlert size={16} className="mt-0.5 shrink-0" /> Your last payment attempt failed. You can try again below.
                 </div>
               )}
               {error && (
@@ -235,52 +171,34 @@ function CheckoutInner() {
                 </div>
               )}
 
-              {data?.payment_mode === 'razorpay' && data?.razorpay_key_id ? (
-                <div className="card mt-6 p-6">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0B1220] text-lime-400"><ShieldCheck size={21} /></span>
-                    <div>
-                      <p className="text-[15px] font-bold text-slate-900">Pay securely with Razorpay</p>
-                      <p className="text-[12.5px] text-slate-500">UPI, cards, netbanking and wallets are available on Razorpay&apos;s secure checkout.</p>
-                    </div>
+              <div className="card mt-6 overflow-hidden">
+                <div className="border-b border-slate-100 px-6 py-4">
+                  <h2 className="text-[15px] font-bold text-slate-900">Pay with UPI</h2>
+                  <p className="mt-0.5 text-[12.5px] text-slate-500">Google Pay, PhonePe, Paytm or any UPI app. Demo checkout — no real money is charged.</p>
+                </div>
+                <div className="p-4">
+                  <div className="flex items-center gap-3 rounded-2xl border border-slate-900 bg-slate-50 px-4 py-3.5 ring-2 ring-slate-900/10">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0B1220] text-lime-400"><Smartphone size={19} /></span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[14px] font-bold text-slate-900">UPI</span>
+                      <span className="block truncate text-[12px] text-slate-500">GPay, PhonePe, Paytm &amp; more</span>
+                    </span>
+                    <span className="flex h-4 w-4 items-center justify-center rounded-full border border-slate-900 bg-slate-900"><span className="h-1.5 w-1.5 rounded-full bg-white" /></span>
                   </div>
-                  <button onClick={payWithRazorpay} disabled={paying !== null} className="btn-primary mt-6 w-full py-3.5 text-[15px]">
-                    {paying === 'razorpay' ? <Loader2 size={17} className="animate-spin" /> : <Lock size={16} />}
-                    {paying === 'razorpay' ? 'Opening secure checkout…' : `Pay ${inr(invoice.total)} with Razorpay`}
+                </div>
+                <div className="border-t border-slate-100 bg-slate-50/60 px-6 py-5">
+                  <button onClick={() => pay('success')} disabled={paying !== null} className="btn bg-[#0B1220] w-full py-3.5 text-[15px] text-white hover:bg-[#182740]">
+                    {paying === 'success' ? <Loader2 size={17} className="animate-spin" /> : <Lock size={16} />}
+                    {paying === 'success' ? 'Processing payment…' : `Pay ${inr(invoice?.total)} with UPI`}
                   </button>
-                </div>
-              ) : (
-                <div className="card mt-6 overflow-hidden">
-                  <div className="border-b border-slate-100 px-6 py-4">
-                    <h2 className="text-[15px] font-bold text-slate-900">Select a payment method</h2>
-                    <p className="mt-0.5 text-[12.5px] text-slate-500">Sandbox checkout is enabled in this environment — no real money is charged.</p>
-                  </div>
-                  <div className="grid gap-2 p-4 sm:grid-cols-2">
-                    {METHODS.map((m) => (
-                      <button key={m.id} type="button" onClick={() => setMethod(m.id)} className={cx('flex items-center gap-3 rounded-2xl border px-4 py-3.5 text-left transition', method === m.id ? 'border-slate-900 bg-slate-50 ring-2 ring-slate-900/10' : 'border-slate-200 hover:border-slate-300')}>
-                        <span className={cx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', method === m.id ? 'bg-[#0B1220] text-lime-400' : 'bg-slate-100 text-slate-600')}><m.icon size={19} /></span>
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[14px] font-bold text-slate-900">{m.label}</span>
-                          <span className="block truncate text-[12px] text-slate-500">{m.desc}</span>
-                        </span>
-                        <span className={cx('flex h-4 w-4 items-center justify-center rounded-full border', method === m.id ? 'border-slate-900 bg-slate-900' : 'border-slate-300')}>{method === m.id && <span className="h-1.5 w-1.5 rounded-full bg-white" />}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="border-t border-slate-100 bg-slate-50/60 px-6 py-5">
-                    <button onClick={() => pay('success')} disabled={paying !== null} className="btn bg-[#0B1220] w-full py-3.5 text-[15px] text-white hover:bg-[#182740]">
-                      {paying === 'success' ? <Loader2 size={17} className="animate-spin" /> : <Lock size={16} />}
-                      {paying === 'success' ? 'Processing payment…' : `Pay ${inr(invoice?.total)} securely`}
+                  {data?.sandbox_allowed !== false && (
+                    <button type="button" onClick={() => pay('failure')} disabled={paying !== null} className="mx-auto mt-3 block text-[12px] font-semibold text-slate-400 underline-offset-2 hover:text-red-500 hover:underline">
+                      Simulate a failed payment
                     </button>
-                    {data?.sandbox_allowed !== false && (
-                      <button type="button" onClick={() => pay('failure')} disabled={paying !== null} className="mx-auto mt-3 block text-[12px] font-semibold text-slate-400 underline-offset-2 hover:text-red-500 hover:underline">
-                        Simulate a failed payment
-                      </button>
-                    )}
-                    <p className="mt-4 flex items-center justify-center gap-1.5 text-[11.5px] text-slate-400"><ShieldCheck size={13} className="text-emerald-500" /> 256-bit encrypted · PCI-DSS compliant payment partner</p>
-                  </div>
+                  )}
+                  <p className="mt-4 flex items-center justify-center gap-1.5 text-[11.5px] text-slate-400"><ShieldCheck size={13} className="text-emerald-500" /> UPI payments are confirmed instantly in demo mode</p>
                 </div>
-              )}
+              </div>
             </div>
 
             <aside>

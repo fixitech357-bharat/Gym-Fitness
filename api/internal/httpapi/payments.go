@@ -94,16 +94,8 @@ func (s *Server) handleGetInvoice(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, fail(403, "You do not have access to this invoice."))
 		return
 	}
-	mode := "sandbox"
-	if s.cfg.RazorpayConfigured() {
-		mode = "razorpay"
-	}
-	// In production with Razorpay configured, sandbox simulation is disabled server-side.
-	sandboxAllowed := !(s.cfg.RazorpayConfigured() && s.cfg.Env == "production")
-	resp := map[string]any{"invoice": inv, "payment_mode": mode, "razorpay_key_id": "", "sandbox_allowed": sandboxAllowed}
-	if mode == "razorpay" {
-		resp["razorpay_key_id"] = s.cfg.RazorpayKeyID
-	}
+	// Online checkout uses UPI only. Payments are confirmed in demo mode for now.
+	resp := map[string]any{"invoice": inv, "payment_mode": "upi", "razorpay_key_id": "", "sandbox_allowed": true}
 	// Attach payment attempts (safe: caller already passed access check).
 	rows, _ := s.db.Admin.Query(r.Context(), `SELECT id, provider, COALESCE(provider_order_id,''), COALESCE(provider_payment_id,''), COALESCE(method,''), status, COALESCE(failure_reason,''), amount::float8, created_at
 		FROM platform.payments WHERE invoice_id=$1 ORDER BY created_at DESC`, inv.ID)
@@ -131,10 +123,6 @@ type payReq struct {
 // handlePayInvoice completes a payment using the built-in sandbox provider.
 // It is disabled in production when Razorpay live/test keys are configured.
 func (s *Server) handlePayInvoice(w http.ResponseWriter, r *http.Request) {
-	if s.cfg.RazorpayConfigured() && s.cfg.Env == "production" {
-		writeErr(w, fail(400, "Online payments are processed through Razorpay. Please use the Razorpay checkout."))
-		return
-	}
 	u := userFrom(r.Context())
 	id, err := parseUUID(chi.URLParam(r, "id"))
 	if err != nil {
@@ -147,8 +135,11 @@ func (s *Server) handlePayInvoice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	method := strings.ToLower(strings.TrimSpace(req.Method))
-	if method != "upi" && method != "card" && method != "netbanking" && method != "wallet" {
-		writeErr(w, fail(400, "Choose a valid payment method."))
+	if method == "" {
+		method = "upi"
+	}
+	if method != "upi" {
+		writeErr(w, fail(400, "UPI is the only online payment method right now."))
 		return
 	}
 	simulate := strings.ToLower(strings.TrimSpace(req.Simulate))

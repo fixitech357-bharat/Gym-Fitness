@@ -124,14 +124,14 @@ npm install
 npm run dev</code></pre>
     <div class="note"><strong>About this page:</strong> GitHub Pages only hosts static files. The full JourneyFitDaily app needs the Next.js server, Go API and PostgreSQL, so it runs locally or on a Node + Go + PostgreSQL host. This page is the project overview and demo-login reference.</div>
 
-    <h3 style="margin-top:20px;">Deploy the full app (free, no credit card)</h3>
+    <h3 style="margin-top:20px;">Deploy the full app on Northflank</h3>
     <ol style="color:var(--muted); font-size:14px; padding-left:20px;">
-      <li><strong>Database:</strong> Create a free Postgres on <a href="https://neon.tech">Neon</a> (no card). Run <code>scripts/setup-db.sql</code> against it, then set <code>DATABASE_URL</code> and <code>ADMIN_DATABASE_URL</code>.</li>
-      <li><strong>API (Go):</strong> Deploy the <code>api/</code> folder as a Docker web service on <a href="https://render.com">Render</a> free tier. Set <code>HOST=0.0.0.0</code>, <code>PORT=8080</code>, <code>APP_ENV=production</code>, <code>COOKIE_SECURE=true</code>, <code>WEB_URL</code> to your frontend URL, <code>ALLOWED_ORIGINS</code> to your frontend URL.</li>
-      <li><strong>Frontend (Next.js):</strong> Import the repo on <a href="https://vercel.com">Vercel</a> (free). Set <code>API_ORIGIN</code> to your Render API URL (e.g. <code>https://journeyfit-api.onrender.com</code>).</li>
-      <li>Open the Vercel URL, log in with any demo account above.</li>
+      <li><strong>Database:</strong> Create a PostgreSQL addon on Northflank with TLS enabled. Use its <code>POSTGRES_URI</code> and <code>POSTGRES_URI_ADMIN</code> values.</li>
+      <li><strong>API (Go):</strong> Create a Combined Service from the repo with Dockerfile <code>/api/Dockerfile</code>, port <code>8080</code> and health check <code>/healthz</code>. Set <code>DATABASE_URL</code>, <code>ADMIN_DATABASE_URL</code>, <code>JWT_SECRET</code>, <code>APP_ENV=production</code>, <code>HOST=0.0.0.0</code>, <code>PORT=8080</code>, <code>AUTO_MIGRATE=true</code>, <code>AUTO_SEED=true</code>, <code>COOKIE_SECURE=true</code>. Optionally add Cloudinary keys.</li>
+      <li><strong>Web (Next.js):</strong> Create a Combined Service from the repo with Dockerfile <code>/web/Dockerfile</code>, port <code>3000</code>. Set <code>API_ORIGIN</code> to the public API URL.</li>
+      <li>Open the web URL and log in with any demo account above. Demo data is seeded automatically.</li>
     </ol>
-    <p style="color:var(--muted); font-size:13px;">All deployment files are in the repo: <code>Dockerfile</code>s, <code>docker-compose.yml</code>, <code>render.yaml</code>. The API binds to <code>HOST</code> (default 127.0.0.1 for local dev, set to 0.0.0.0 for containers).</p>
+    <p style="color:var(--muted); font-size:13px;">Online payments use UPI in demo mode for now. See <code>deploy/northflank/README.md</code> in the repo for the full Northflank guide and template. The API binds to <code>HOST</code> (default 127.0.0.1 for local dev, set to 0.0.0.0 for containers).</p>
   </section>
 
   <footer>

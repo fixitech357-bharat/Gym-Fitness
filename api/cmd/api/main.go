@@ -31,7 +31,7 @@ func main() {
 	defer pools.Close()
 
 	if cfg.AutoMigrate {
-		if err := db.Migrate(ctx, pools.Admin, migrations.FS); err != nil {
+		if err := db.Migrate(ctx, pools.Admin, migrations.FS, cfg.AppDBRole); err != nil {
 			log.Fatalf("migrate: %v", err)
 		}
 		log.Printf("migrations applied")
@@ -70,7 +70,7 @@ func main() {
 	}
 
 	go func() {
-		log.Printf("JourneyFitDaily API listening on http://%s (env=%s, payment=%s)", addr, cfg.Env, map[bool]string{true: "razorpay", false: "sandbox"}[cfg.RazorpayConfigured()])
+		log.Printf("JourneyFitDaily API listening on http://%s (env=%s, payment=upi, db_role=%s)", addr, cfg.Env, cfg.AppDBRole)
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("listen: %v", err)
 		}

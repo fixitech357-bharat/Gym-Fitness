@@ -29,6 +29,7 @@ services:
       WEB_URL: http://localhost:3000
       ROOT_DOMAIN: localhost
       AUTO_MIGRATE: "true"
+      AUTO_SEED: "true"
       COOKIE_SECURE: "false"
       ALLOWED_ORIGINS: http://localhost:3000
       UPLOAD_DIR: /app/uploads
@@ -44,6 +45,7 @@ services:
     build:
       context: ./web
     environment:
+      # Read at runtime by the Next.js API proxy route.
       API_ORIGIN: http://api:8080
     ports:
       - "3000:3000"

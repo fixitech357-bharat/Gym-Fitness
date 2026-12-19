@@ -85,7 +85,7 @@ type tenantDef struct {
 
 func main() {
 	cfg := config.Load()
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 	db, err := pgxpool.New(ctx, cfg.AdminDatabaseURL)
 	if err != nil {
@@ -181,8 +181,8 @@ func main() {
 		GymType: "Strength & Conditioning", City: "Mumbai", State: "Maharashtra", Primary: "#F97316", Accent: "#FB923C",
 		Tagline: "Unleash Your Power", HeroTitle: "Build strength. Feel unstoppable.",
 		HeroSubtitle: "Expert coaching, modern equipment and a community that pushes you to be your strongest. Train with purpose at Power Gym, Bandra.",
-		About: "Power Gym has been Bandra's strength destination since 2012. Our 8,000 sq ft facility combines free weights, functional turf and expert coaching for every level.",
-		PlanCode: "gym_growth", PlanPrice: 4999, PlanStatus: "active", PeriodEnd: 9 * 24 * time.Hour, Memberships: [3]float64{999, 2499, 7999},
+		About:        "Power Gym has been Bandra's strength destination since 2012. Our 8,000 sq ft facility combines free weights, functional turf and expert coaching for every level.",
+		PlanCode:     "gym_growth", PlanPrice: 4999, PlanStatus: "active", PeriodEnd: 9 * 24 * time.Hour, Memberships: [3]float64{999, 2499, 7999},
 		TrainerName: "Rahul Sharma", TrainerEmail: "trainer@powergym.in", TrainerBio: "Strength coach with 9 years of experience. Specialises in powerlifting and muscle gain.",
 		Nutritionist: "Priya Deshmukh", NutriEmail: "priya@powergym.in",
 		Clients: []clientDef{
@@ -202,8 +202,8 @@ func main() {
 		GymType: "Functional Fitness Studio", City: "Pune", State: "Maharashtra", Primary: "#3B82F6", Accent: "#60A5FA",
 		Tagline: "Move Better. Live Stronger.", HeroTitle: "Fitness that fits your life.",
 		HeroSubtitle: "Small-group functional training, personal coaching and nutrition support in the heart of Pune. Your first session is on us.",
-		About: "FitZone is a boutique functional fitness studio in Kalyani Nagar. We keep batches small so every member gets real coaching attention.",
-		PlanCode: "gym_starter", PlanPrice: 1999, PlanStatus: "active", PeriodEnd: 24 * 24 * time.Hour, Memberships: [3]float64{799, 1999, 6999},
+		About:        "FitZone is a boutique functional fitness studio in Kalyani Nagar. We keep batches small so every member gets real coaching attention.",
+		PlanCode:     "gym_starter", PlanPrice: 1999, PlanStatus: "active", PeriodEnd: 24 * 24 * time.Hour, Memberships: [3]float64{799, 1999, 6999},
 		TrainerName: "Kunal Joshi", TrainerEmail: "trainer@fitzone.in", TrainerBio: "Functional training specialist focused on mobility, conditioning and sustainable fat loss.",
 		Nutritionist: "Sneha Kulkarni", NutriEmail: "nutrition@fitzone.in",
 		Clients: []clientDef{
@@ -218,8 +218,8 @@ func main() {
 		GymType: "Bodybuilding Gym", City: "Hyderabad", State: "Telangana", Primary: "#EF4444", Accent: "#F87171",
 		Tagline: "Forge Your Physique", HeroTitle: "Serious training. Serious results.",
 		HeroSubtitle: "Heavy iron, competition-grade equipment and coaches who know how to build muscle. Step into the Muscle Hub arena in Jubilee Hills.",
-		About: "Muscle Hub is Hyderabad's home for bodybuilding and strength sports, with dedicated free-weight floors, posing rooms and contest-prep coaching.",
-		PlanCode: "gym_starter", PlanPrice: 1999, PlanStatus: "trialing", TrialDays: 14, PeriodEnd: 8 * 24 * time.Hour, Memberships: [3]float64{1499, 3999, 12999},
+		About:        "Muscle Hub is Hyderabad's home for bodybuilding and strength sports, with dedicated free-weight floors, posing rooms and contest-prep coaching.",
+		PlanCode:     "gym_starter", PlanPrice: 1999, PlanStatus: "trialing", TrialDays: 14, PeriodEnd: 8 * 24 * time.Hour, Memberships: [3]float64{1499, 3999, 12999},
 		TrainerName: "Sandeep Rao", TrainerEmail: "trainer@musclehub.in", TrainerBio: "IFBB-certified contest prep coach. 12 years building champions in Hyderabad.",
 		Nutritionist: "Divya Menon", NutriEmail: "nutrition@musclehub.in",
 		Clients: []clientDef{
@@ -233,8 +233,8 @@ func main() {
 		GymType: "Yoga Studio", City: "Bengaluru", State: "Karnataka", Primary: "#14B8A6", Accent: "#2DD4BF",
 		Tagline: "Breathe. Flow. Grow.", HeroTitle: "Find your calm, build your strength.",
 		HeroSubtitle: "Hatha, vinyasa and restorative yoga classes for every body. Join our waitlist for the grand opening.",
-		About: "Zen Yoga Studio is a new boutique yoga space in Indiranagar, opening soon.",
-		PlanCode: "gym_growth", PlanPrice: 0, PlanStatus: "trialing", TrialDays: 14, PeriodEnd: 14 * 24 * time.Hour, Memberships: [3]float64{1200, 3200, 10800},
+		About:        "Zen Yoga Studio is a new boutique yoga space in Indiranagar, opening soon.",
+		PlanCode:     "gym_growth", PlanPrice: 0, PlanStatus: "trialing", TrialDays: 14, PeriodEnd: 14 * 24 * time.Hour, Memberships: [3]float64{1200, 3200, 10800},
 		TrainerName: "Ananya Bhat", TrainerEmail: "trainer@zenyoga.in", TrainerBio: "Certified Hatha and vinyasa yoga teacher.",
 		Nutritionist: "Kavya Reddy", NutriEmail: "nutrition@zenyoga.in",
 		Clients: []clientDef{},
@@ -323,6 +323,12 @@ func (s *seeder) user(email, name, phone, password, label string) uuid.UUID {
 	err := s.db.QueryRow(s.ctx, `INSERT INTO platform.users (email, full_name, phone, password_hash, last_login_at, created_at)
 		VALUES ($1,$2,$3,$4,now() - interval '2 days', COALESCE($5, now())) RETURNING id`, email, name, phone, s.pw(password), nil).Scan(&id)
 	if err != nil {
+		// The first insert may have committed before a network timeout.
+		// Look the user up before retrying so a seed run never duplicates a user.
+		var existing uuid.UUID
+		if qerr := s.db.QueryRow(s.ctx, `SELECT id FROM platform.users WHERE lower(email)=lower($1)`, email).Scan(&existing); qerr == nil {
+			return existing
+		}
 		// created_at default; retry simple
 		s.must(s.db.QueryRow(s.ctx, `INSERT INTO platform.users (email, full_name, phone, password_hash, last_login_at) VALUES ($1,$2,$3,$4,now() - interval '2 days') RETURNING id`, email, name, phone, s.pw(password)).Scan(&id))
 	}
@@ -664,8 +670,8 @@ func (s *seeder) gymPlans(g *gym, w1, w2, w3, d1 string, c1, p1, cb1, f1 int, d2
 	}
 	// two diet plans
 	dietSpecs := []struct {
-		name, desc, goal               string
-		cal, prot, carbs, fat          int
+		name, desc, goal      string
+		cal, prot, carbs, fat int
 	}{{d1, "Simple, protein-forward meals for fat loss without feeling hungry.", "fat_loss", c1, p1, cb1, f1}, {d2, "Higher-calorie plan to fuel training and recovery.", "muscle_gain", c2, p2, cb2, f2}}
 	for i, ds := range dietSpecs {
 		var did uuid.UUID
@@ -673,7 +679,7 @@ func (s *seeder) gymPlans(g *gym, w1, w2, w3, d1 string, c1, p1, cb1, f1 int, d2
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,false,'active',$9,now() - interval '35 days') RETURNING id`, g.ID, ds.name, ds.desc, ds.goal, ds.cal, ds.prot, ds.carbs, ds.fat, g.OwnerID).Scan(&did))
 		meals := []struct {
 			typ, title, desc, tm string
-			cal, p, c, f          int
+			cal, p, c, f         int
 		}{
 			{"breakfast", "Masala oats with eggs", "Rolled oats cooked with veggies, served with 2 boiled eggs.", "07:30", ds.cal / 4, ds.prot / 4, ds.carbs / 4, ds.fat / 4},
 			{"snack", "Greek yoghurt & almonds", "Plain Greek yoghurt topped with 8 almonds.", "11:00", ds.cal / 8, ds.prot / 5, ds.carbs / 10, ds.fat / 5},
@@ -751,10 +757,13 @@ func (s *seeder) invoice(tenantID, userID *uuid.UUID, subID *uuid.UUID, refType 
 		m := []string{"upi", "card", "cash"}[int(when.Unix())%3]
 		method = &m
 	}
+	number := s.nextInvNumber(when)
 	err := s.db.QueryRow(s.ctx, `INSERT INTO platform.invoices (number, tenant_id, user_id, subscription_id, reference_type, reference_id, description, line_items, subtotal, discount, tax, total, status, due_date, issued_at, paid_at, payment_method, created_at)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,0,$11,$12,$13::date,$14,$15,$16,$14) RETURNING id`,
-		s.nextInvNumber(when), tenantID, userID, subID, refType, refID, desc, string(items), subtotal, discount, total, status, due, when, paidAt, method).Scan(&id)
-	s.must(err)
+		number, tenantID, userID, subID, refType, refID, desc, string(items), subtotal, discount, total, status, due, when, paidAt, method).Scan(&id)
+	if err != nil {
+		log.Fatalf("seed invoice insert failed (number=%s when=%s): %v", number, when.Format(time.RFC3339), err)
+	}
 	return id
 }
 
@@ -819,8 +828,8 @@ func (s *seeder) workoutLogs(tenantID *uuid.UUID, uid uuid.UUID, clientID *uuid.
 func (s *seeder) nutritionWeek(tenantID *uuid.UUID, uid uuid.UUID, clientID *uuid.UUID, idx int) {
 	baseCal := 1850 + float64(idx%4)*130
 	meals := []struct {
-		typ, name       string
-		cal, p, c, f    float64
+		typ, name    string
+		cal, p, c, f float64
 	}{{"breakfast", "Masala oats with eggs", 380, 22, 46, 12}, {"lunch", "Dal, roti & grilled chicken", 610, 44, 64, 18}, {"snack", "Greek yoghurt & almonds", 210, 15, 16, 10}, {"dinner", "Paneer bhurji with salad", 470, 32, 24, 26}}
 	for d := 0; d < 4; d++ {
 		day := time.Now().AddDate(0, 0, -d)
@@ -844,7 +853,7 @@ func (s *seeder) activityWeek(tenantID *uuid.UUID, uid uuid.UUID, clientID *uuid
 		if d == 3 && idx%2 == 0 {
 			continue
 		}
-		steps := int(stepBase) + ((d*1733+idx*911)%3200) - 900
+		steps := int(stepBase) + ((d*1733 + idx*911) % 3200) - 900
 		if steps < 1800 {
 			steps = 1800 + d*300
 		}
@@ -891,7 +900,7 @@ func (s *seeder) createDietPlan(tenantID, ownerUserID *uuid.UUID, name, desc, go
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,'active',$10) RETURNING id`, tenantID, ownerUserID, name, desc, goal, cal, prot, carbs, fat, nullUUID(createdBy)).Scan(&did))
 	meals := []struct {
 		typ, title, desc, tm string
-		cal, p, c, f          int
+		cal, p, c, f         int
 	}{{"breakfast", "Moong dal chilla with curd", "2 moong dal chillas with mint chutney and a bowl of curd.", "08:00", cal / 4, prot / 4, carbs / 4, fat / 4},
 		{"lunch", "Brown rice, rajma & salad", "One cup brown rice, rajma curry and a fresh salad.", "13:00", cal * 3 / 8, prot * 2 / 5, carbs * 2 / 5, fat / 3},
 		{"snack", "Roasted chana & green tea", "A handful of roasted chana with unsweetened green tea.", "17:00", cal / 8, prot / 6, carbs / 10, fat / 6},
@@ -917,11 +926,11 @@ func (s *seeder) copyTemplatePlan(templateID string, _ *uuid.UUID, ownerUserID *
 		return newID
 	}
 	type drow struct {
-		id                      uuid.UUID
-		num, order              int
-		title                   string
-		focus                   *string
-		rest                    bool
+		id         uuid.UUID
+		num, order int
+		title      string
+		focus      *string
+		rest       bool
 	}
 	var days []drow
 	for rows.Next() {
@@ -1075,4 +1084,3 @@ func goalUnit(goal string) string {
 		return "sessions"
 	}
 }
-

@@ -1,0 +1,171 @@
+{
+  "apiVersion": "v1.2",
+  "name": "JourneyFitDaily",
+  "description": "JourneyFitDaily: PostgreSQL addon, Go API and Next.js web app",
+  "options": { "autorun": false, "concurrencyPolicy": "forbid" },
+  "arguments": {
+    "PROJECT_NAME": "journeyfitdaily",
+    "REGION": "europe-west",
+    "GIT_REPO": "https://github.com/fixitech357-bharat/Gym-Fitness",
+    "GIT_BRANCH": "main",
+    "CLOUDINARY_CLOUD_NAME": "",
+    "CLOUDINARY_FOLDER": "journeyfitdaily"
+  },
+  "argumentOverrides": {
+    "JWT_SECRET": "${fn.randomSecret(64)}",
+    "CLOUDINARY_API_KEY": "",
+    "CLOUDINARY_API_SECRET": ""
+  },
+  "spec": {
+    "kind": "Workflow",
+    "spec": {
+      "type": "sequential",
+      "steps": [
+        {
+          "kind": "Project",
+          "ref": "project",
+          "spec": {
+            "name": "${args.PROJECT_NAME}",
+            "region": "${args.REGION}",
+            "networking": { "allowedIngressProjects": [] }
+          }
+        },
+        {
+          "kind": "Workflow",
+          "spec": {
+            "type": "sequential",
+            "context": { "projectId": "${refs.project.id}" },
+            "steps": [
+              {
+                "kind": "Addon",
+                "ref": "db",
+                "spec": {
+                  "name": "journeyfitdaily-db",
+                  "type": "postgresql",
+                  "version": "18",
+                  "billing": { "deploymentPlan": "nf-compute-20", "storage": 6144, "replicas": 1 }
+                }
+              },
+              {
+                "kind": "CombinedService",
+                "ref": "api",
+                "spec": {
+                  "name": "journeyfit-api",
+                  "billing": { "deploymentPlan": "nf-compute-20" },
+                  "deployment": { "instances": 1, "docker": { "configType": "default" } },
+                  "vcsData": {
+                    "projectType": "github",
+                    "projectUrl": "${args.GIT_REPO}",
+                    "projectBranch": "${args.GIT_BRANCH}"
+                  },
+                  "buildSettings": {
+                    "dockerfile": {
+                      "buildEngine": "buildkit",
+                      "dockerFilePath": "/api/Dockerfile",
+                      "dockerWorkDir": "/api"
+                    }
+                  },
+                  "ports": [{ "name": "http", "internalPort": 8080, "public": true, "protocol": "HTTP" }],
+                  "runtimeEnvironment": {
+                    "APP_ENV": "production",
+                    "HOST": "0.0.0.0",
+                    "PORT": "8080",
+                    "AUTO_MIGRATE": "true",
+                    "AUTO_SEED": "true",
+                    "COOKIE_SECURE": "true"
+                  },
+                  "healthChecks": [
+                    {
+                      "protocol": "HTTP",
+                      "type": "readinessProbe",
+                      "path": "/healthz",
+                      "port": 8080,
+                      "initialDelaySeconds": 10,
+                      "periodSeconds": 10,
+                      "timeoutSeconds": 3,
+                      "failureThreshold": 6,
+                      "successThreshold": 1
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "SecretGroup",
+                "ref": "apienv",
+                "spec": {
+                  "name": "journeyfit-api-env",
+                  "type": "secret",
+                  "secretType": "environment",
+                  "priority": 10,
+                  "restrictions": { "restricted": false },
+                  "secrets": {
+                    "variables": {
+                      "JWT_SECRET": "${args.JWT_SECRET}",
+                      "CLOUDINARY_CLOUD_NAME": "${args.CLOUDINARY_CLOUD_NAME}",
+                      "CLOUDINARY_API_KEY": "${args.CLOUDINARY_API_KEY}",
+                      "CLOUDINARY_API_SECRET": "${args.CLOUDINARY_API_SECRET}",
+                      "CLOUDINARY_FOLDER": "${args.CLOUDINARY_FOLDER}"
+                    },
+                    "files": {}
+                  },
+                  "addonDependencies": [
+                    {
+                      "addonId": "${refs.db.id}",
+                      "keys": [
+                        { "keyName": "POSTGRES_URI", "aliases": ["DATABASE_URL"] },
+                        { "keyName": "POSTGRES_URI_ADMIN", "aliases": ["ADMIN_DATABASE_URL"] }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "kind": "CombinedService",
+                "ref": "web",
+                "spec": {
+                  "name": "journeyfit-web",
+                  "billing": { "deploymentPlan": "nf-compute-20" },
+                  "deployment": { "instances": 1, "docker": { "configType": "default" } },
+                  "vcsData": {
+                    "projectType": "github",
+                    "projectUrl": "${args.GIT_REPO}",
+                    "projectBranch": "${args.GIT_BRANCH}"
+                  },
+                  "buildSettings": {
+                    "dockerfile": {
+                      "buildEngine": "buildkit",
+                      "dockerFilePath": "/web/Dockerfile",
+                      "dockerWorkDir": "/web"
+                    }
+                  },
+                  "ports": [{ "name": "http", "internalPort": 3000, "public": true, "protocol": "HTTP" }],
+                  "runtimeEnvironment": {
+                    "API_ORIGIN": "https://${refs.api.ports.0.dns}",
+                    "HOSTNAME": "0.0.0.0",
+                    "PORT": "3000"
+                  }
+                }
+              },
+              {
+                "kind": "Workflow",
+                "spec": {
+                  "type": "parallel",
+                  "steps": [
+                    { "kind": "Condition", "spec": { "kind": "Addon", "spec": { "data": { "addonId": "${refs.db.id}" }, "type": "running" } } },
+                    { "kind": "Condition", "spec": { "kind": "Service", "spec": { "data": { "serviceId": "${refs.api.id}" }, "type": "running" } } },
+                    { "kind": "Condition", "spec": { "kind": "Service", "spec": { "data": { "serviceId": "${refs.web.id}" }, "type": "running" } } }
+                  ]
+                }
+              },
+              {
+                "kind": "Action",
+                "ref": "restartapi",
+                "spec": { "kind": "Service", "spec": { "data": { "serviceId": "${refs.api.id}" }, "type": "restart" } }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

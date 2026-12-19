@@ -7,7 +7,7 @@ It gives gym owners a complete workspace to run their business, trainers a works
 ## Features
 
 - **White-label gym websites** — every gym gets its own public site with branding, plans, trainers, offers and an online join flow.
-- **Online membership & payments** — join, invoice and checkout with Razorpay (when configured) or a built-in sandbox checkout.
+- **Online membership & payments** — join, invoice and checkout with UPI. UPI checkout is in demo mode for now: no real money moves until a payment gateway is added.
 - **Gym owner workspace** — dashboard, members and detailed member profiles, measurements, check-ins, memberships, trainers, staff, branches, membership plans, offers, workout plans, diet plans, messages, announcements, reports, branding, custom domains and subscription billing.
 - **Trainer workspace** — assigned clients, client progress, measurements, workout & diet plan library, client messaging.
 - **Member & D2C fitness portal** — daily dashboard, workout plans and templates, workout logs, nutrition plan and meal logging, water tracking, weight & measurement history, goals, assessments, messaging, article library, membership and profile/privacy controls.
@@ -22,7 +22,8 @@ It gives gym owners a complete workspace to run their business, trainers a works
 | Frontend | Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS, Recharts, Lucide icons |
 | Backend | Go (REST API), chi router, pgx, JWT cookie sessions, bcrypt |
 | Database | PostgreSQL 18 with RLS, migrations and seed data |
-| Payments | Sandbox checkout by default; Razorpay when keys are set |
+| Payments | UPI checkout (demo mode — no real money moves yet) |
+| Images | Cloudinary when `CLOUDINARY_*` env vars are set, local uploads otherwise |
 
 ## Repository layout
 
@@ -126,9 +127,10 @@ All seed passwords are bcrypt-hashed. Gym owners, trainers and platform admins u
 
 ## What is simulated
 
-- **Payments** use a sandbox checkout when Razorpay keys are not configured. No real money moves. Failed payments can be simulated for testing.
+- **Payments** use the UPI demo checkout. No real money moves. Failed payments can be simulated for testing. Razorpay is not used.
 - **Emails/SMS** are not sent through a live provider; notifications are stored in-app.
 - **Custom domains** create DNS verification records. Live DNS/HTTPS requires the platform to be reachable on a public server.
+- **Logos/images** upload to Cloudinary when `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` are set. Otherwise they are stored on local disk (`UPLOAD_DIR`).
 - **Background jobs** (renewal reminders, payment reminders, etc.) can be run from the admin settings page.
 
 ## Deployment
@@ -143,11 +145,35 @@ docker compose up --build
 
 This starts PostgreSQL (with the restricted app role), the Go API on port 8090 and the Next.js app on port 3000. Migrations and seed data run automatically on first start. Open `http://localhost:3000`.
 
-### Deploy free (no credit card)
+Docker notes: the API image runs migrations first when `AUTO_MIGRATE=true`, then runs the demo seed when `AUTO_SEED=true` (the seed skips itself if data already exists). The Next.js app reads `API_ORIGIN` at runtime, so one image works in every environment.
 
-1. **Database:** Create a free Postgres on [Neon](https://neon.tech). Run `scripts/setup-db.sql` against it. Set `DATABASE_URL` and `ADMIN_DATABASE_URL` to the connection string.
-2. **API:** Deploy the `api/` folder as a Docker web service on [Render](https://render.com) free tier. Set env vars: `HOST=0.0.0.0`, `PORT=8080`, `APP_ENV=production`, `COOKIE_SECURE=true`, `AUTO_MIGRATE=true`, `WEB_URL=<frontend URL>`, `ALLOWED_ORIGINS=<frontend URL>`, `JWT_SECRET=<random>`, plus the database URLs.
-3. **Frontend:** Import the repo on [Vercel](https://vercel.com) (free). Set `API_ORIGIN` to your Render API URL (e.g. `https://journeyfit-api.onrender.com`).
-4. Open the Vercel URL and log in with any demo account.
+### Deploy on Northflank (API + Web + Postgres addon)
 
-Set `API_ORIGIN` for the web app to the public API URL. The API binds to `HOST` (default `127.0.0.1` for local dev, set to `0.0.0.0` for containers and production). Do not commit `.env` files or real payment keys.
+This repo is ready for [Northflank](https://northflank.com):
+
+1. Create a PostgreSQL addon (for example `journeyfitdaily-db`) with TLS on. Keep the connection details (`POSTGRES_URI`, `POSTGRES_URI_ADMIN`).
+2. Create a **Combined Service** for the API from this repo:
+   - Dockerfile: `/api/Dockerfile`, build context: `/api`
+   - Port: `8080` (HTTP, public), health check path: `/healthz`
+   - Runtime variables: `APP_ENV=production`, `HOST=0.0.0.0`, `PORT=8080`, `AUTO_MIGRATE=true`, `AUTO_SEED=true`, `COOKIE_SECURE=true`, `JWT_SECRET=<long random>`, `DATABASE_URL=<POSTGRES_URI>`, `ADMIN_DATABASE_URL=<POSTGRES_URI_ADMIN>`, optional `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER=journeyfitdaily`.
+3. Create a **Combined Service** for the web app from this repo:
+   - Dockerfile: `/web/Dockerfile`, build context: `/web`
+   - Port: `3000` (HTTP, public)
+   - Runtime variable: `API_ORIGIN=https://<api-service-public-host>`
+4. Open the web service URL and log in with any demo account below. Migrations and seed data run automatically on the first API start.
+
+Full step-by-step guide and an importable template: [`deploy/northflank/README.md`](deploy/northflank/README.md).
+
+### Environment variables
+
+| Variable | Used by | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | API | Restricted app role (RLS enforced). Its username is used as the app role automatically. |
+| `ADMIN_DATABASE_URL` | API | Admin/migration role (must be able to manage the schema). |
+| `JWT_SECRET` | API | Long random string. |
+| `WEB_URL`, `ALLOWED_ORIGINS` | API | Public web URL (comma-separated list allowed). |
+| `AUTO_MIGRATE`, `AUTO_SEED` | API container | Apply migrations and demo seed on start. |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER` | API | Optional Cloudinary logo uploads. |
+| `API_ORIGIN` | Web | Public API URL, read at runtime. |
+
+Do not commit `.env` files, database passwords or API keys. Set secrets in Northflank environment variables or secret groups.

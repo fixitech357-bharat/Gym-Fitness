@@ -17,7 +17,7 @@ func main() {
 		log.Fatal(err)
 	}
 	defer pools.Close()
-	if err := db.Migrate(ctx, pools.Admin, migrations.FS); err != nil {
+	if err := db.Migrate(ctx, pools.Admin, migrations.FS, cfg.AppDBRole); err != nil {
 		log.Fatalf("migrate failed: %v", err)
 	}
 	log.Println("migrations applied")
