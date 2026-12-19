@@ -8,7 +8,9 @@ It gives gym owners a complete workspace to run their business, trainers a works
 
 - **Project page (GitHub Pages):** https://fixitech357-bharat.github.io/Gym-Fitness/
 - **Source code:** https://github.com/fixitech357-bharat/Gym-Fitness
-- **Full app (Northflank):** the database is ready; the API and web services are not deployed yet. The live app URL will be added here after deployment. See [`deploy/northflank/README.md`](deploy/northflank/README.md).
+- **Full app (live on Northflank):** https://http--journeyfit-web--tq7t7k2gnp6s.code.run
+- **API health check:** https://http--journeyfit-api--tq7t7k2gnp6s.code.run/healthz
+- **Deployment guide:** [`deploy/northflank/README.md`](deploy/northflank/README.md)
 
 ## Features
 
