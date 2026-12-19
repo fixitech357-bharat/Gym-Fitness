@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import {
   Activity,
+  Apple,
   BarChart3,
   Building2,
   CreditCard,
@@ -24,8 +25,9 @@ import { Avatar, Badge, Button, Card, EmptyState, ErrorState, Field, Input, Moda
 import { useToast } from '@/components/Toast';
 import { api, logoutRequest } from '@/lib/api';
 import { cx, formatDate, formatDateTime, inr, mrrOf, statusTone, titleCase } from '@/lib/format';
+import { AdminFoodLibrary } from '@/features/library/FoodLibrary';
 
-const KEYS = ['overview', 'tenants', 'users', 'subscriptions', 'plans', 'analytics', 'audit', 'settings'] as const;
+const KEYS = ['overview', 'tenants', 'users', 'subscriptions', 'plans', 'analytics', 'food-library', 'audit', 'settings'] as const;
 type Key = (typeof KEYS)[number];
 
 export default function AdminWorkspace() {
@@ -61,6 +63,7 @@ export default function AdminWorkspace() {
       { key: 'subscriptions', label: 'Subscriptions', href: `${base}/subscriptions`, icon: CreditCard, mobile: true },
       { key: 'plans', label: 'Plans', href: `${base}/plans`, icon: IndianRupee },
       { key: 'analytics', label: 'Analytics', href: `${base}/analytics`, icon: BarChart3 },
+      { key: 'food-library', label: 'Food library', href: `${base}/food-library`, icon: Apple },
       { key: 'audit', label: 'Audit logs', href: `${base}/audit`, icon: FileClock },
       { key: 'settings', label: 'Platform settings', href: `${base}/settings`, icon: Settings, mobile: true },
     ],
@@ -86,6 +89,7 @@ export default function AdminWorkspace() {
       {section === 'subscriptions' && <AdminSubscriptions />}
       {section === 'plans' && <AdminPlans />}
       {section === 'analytics' && <AdminAnalytics />}
+      {section === 'food-library' && <AdminFoodLibrary />}
       {section === 'audit' && <AdminAudit />}
       {section === 'settings' && <AdminSettings />}
     </AppShell>

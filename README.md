@@ -19,6 +19,7 @@ It gives gym owners a complete workspace to run their business, trainers a works
 - **Gym owner workspace** — dashboard, members and detailed member profiles, measurements, check-ins, memberships, trainers, staff, branches, membership plans, offers, workout plans, diet plans, messages, announcements, reports, branding, custom domains and subscription billing.
 - **Trainer workspace** — assigned clients, client progress, measurements, workout & diet plan library, client messaging.
 - **Member & D2C fitness portal** — daily dashboard, workout plans and templates, workout logs, nutrition plan and meal logging, water tracking, weight & measurement history, goals, assessments, messaging, article library, membership and profile/privacy controls.
+- **Nutrition & Food Knowledge Center** — 194-food library in 12 categories with real photos, USDA/IFCT reference values per 100 g/ml, serving-size calculator, search and filters, BMI calculator, and a workout/machine guide with safety guards. Admins manage foods, categories, serving sizes, images, verification and CSV/JSON imports. See [`docs/food-library.md`](docs/food-library.md).
 - **Super Admin console** — platform overview, gym approval/suspension, user management, subscriptions, plans, analytics, audit logs, feature flags and broadcast notifications.
 - **Multi-tenant security** — PostgreSQL Row-Level Security (RLS), role-based access control, tenant isolation and audit logging.
 - **Privacy built in** — health-data consent, data export (JSON), account deletion and notification preferences.

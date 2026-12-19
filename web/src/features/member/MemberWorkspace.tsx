@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   Activity,
+  Apple,
   BookOpen,
   Camera,
   CheckCircle2,
@@ -20,6 +21,7 @@ import {
   Plus,
   Ruler,
   Salad,
+  ShieldCheck,
   Target,
   Trash2,
   TrendingUp,
@@ -32,8 +34,9 @@ import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Modal, PageH
 import { useToast } from '@/components/Toast';
 import { api, apiUrl, logoutRequest } from '@/lib/api';
 import { cx, formatDate, formatDateTime, goalLabel, inr, statusTone, titleCase, todayISO } from '@/lib/format';
+import { FoodLibrarySection, WorkoutGuideSection } from '@/features/library/FoodLibrary';
 
-const KEYS = ['home', 'workouts', 'nutrition', 'progress', 'messages', 'library', 'membership', 'profile'] as const;
+const KEYS = ['home', 'workouts', 'nutrition', 'progress', 'messages', 'food-library', 'workout-guide', 'library', 'membership', 'profile'] as const;
 type Key = (typeof KEYS)[number];
 
 export default function MemberPage() {
@@ -88,6 +91,8 @@ function MemberWorkspace() {
       { key: 'nutrition', label: 'Nutrition', href: href('nutrition'), icon: Salad, mobile: true },
       { key: 'progress', label: 'Progress', href: href('progress'), icon: TrendingUp, mobile: true },
       { key: 'messages', label: 'Messages', href: href('messages'), icon: MessageSquare },
+      { key: 'food-library', label: 'Food Library', href: href('food-library'), icon: Apple, mobile: true },
+      { key: 'workout-guide', label: 'Gym Guide', href: href('workout-guide'), icon: ShieldCheck },
       { key: 'library', label: 'Library', href: href('library'), icon: BookOpen },
       { key: 'membership', label: 'Membership', href: href('membership'), icon: CreditCard },
       { key: 'profile', label: 'Profile', href: href('profile'), icon: User, mobile: true },
@@ -119,6 +124,8 @@ function MemberWorkspace() {
       {section === 'nutrition' && <NutritionSection call={call} />}
       {section === 'progress' && <ProgressSection call={call} />}
       {section === 'messages' && <MessagesSection call={call} gymSlug={gymSlug} />}
+      {section === 'food-library' && <FoodLibrarySection call={call} />}
+      {section === 'workout-guide' && <WorkoutGuideSection call={call} />}
       {section === 'library' && <LibrarySection call={call} />}
       {section === 'membership' && <MembershipSection call={call} gymSlug={gymSlug} />}
       {section === 'profile' && <ProfileSection call={call} me={me} gymSlug={gymSlug} />}

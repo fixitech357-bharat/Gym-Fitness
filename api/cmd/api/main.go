@@ -12,6 +12,7 @@ import (
 
 	"journeyfit/api/internal/config"
 	"journeyfit/api/internal/db"
+	"journeyfit/api/internal/foodlib"
 	"journeyfit/api/internal/httpapi"
 	"journeyfit/api/migrations"
 )
@@ -35,6 +36,11 @@ func main() {
 			log.Fatalf("migrate: %v", err)
 		}
 		log.Printf("migrations applied")
+		if cats, foods, serr := foodlib.Seed(ctx, pools.Admin); serr != nil {
+			log.Printf("food library seed warning: %v", serr)
+		} else if foods > 0 {
+			log.Printf("food library seeded: %d categories, %d new foods", cats, foods)
+		}
 	}
 
 	srv := httpapi.New(cfg, pools)
