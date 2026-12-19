@@ -289,6 +289,18 @@ function AdminUsers() {
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState('');
   const [role, setRole] = useState('all');
+  const [viewUser, setViewUser] = useState<any>(null);
+  const [progress, setProgress] = useState<any>(null);
+  const [pBusy, setPBusy] = useState(false);
+
+  const openUser = async (u: any) => {
+    setViewUser(u);
+    setProgress(null);
+    setPBusy(true);
+    try {
+      setProgress(await api(`/admin/users/${u.id}/progress`));
+    } catch (e: any) { toast(e.message || 'Could not load user progress.', 'error'); } finally { setPBusy(false); }
+  };
 
   const setStatus = async (u: any, status: string) => {
     if (!window.confirm(`${status === 'suspended' ? 'Suspend' : 'Reactivate'} ${u.full_name}?`)) return;
@@ -333,7 +345,10 @@ function AdminUsers() {
                     <td className="px-3 py-3 text-slate-500">{u.last_login_at ? formatDate(u.last_login_at) : 'Never'}</td>
                     <td className="px-3 py-3"><Badge tone={statusTone(u.status) as any} dot>{u.status}</Badge></td>
                     <td className="px-5 py-3 text-right">
-                      {u.status === 'active' ? <Button variant="danger" size="sm" loading={busy === u.id} onClick={() => setStatus(u, 'suspended')}>Suspend</Button> : <Button variant="outline" size="sm" loading={busy === u.id} onClick={() => setStatus(u, 'active')}>Activate</Button>}
+                      <div className="flex justify-end gap-1.5">
+                        <Button variant="outline" size="sm" onClick={() => openUser(u)}>View</Button>
+                        {u.status === 'active' ? <Button variant="danger" size="sm" loading={busy === u.id} onClick={() => setStatus(u, 'suspended')}>Suspend</Button> : <Button variant="outline" size="sm" loading={busy === u.id} onClick={() => setStatus(u, 'active')}>Activate</Button>}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -343,6 +358,101 @@ function AdminUsers() {
         )}
       </Card>
       {list.length > 100 && <p className="mt-2 text-[12px] text-slate-400">Showing first 100 users. Use search to narrow down.</p>}
+
+      <Modal open={!!viewUser} onClose={() => { setViewUser(null); setProgress(null); }} title={viewUser?.full_name || 'User progress'} subtitle={`${viewUser?.email || ''} · meals, photos, workouts and progress`} size="xl">
+        {pBusy && !progress ? <PageLoader label="Loading progress…" /> : !progress ? <EmptyState icon={<Activity size={20} />} title="No progress data" text="Could not load progress for this user." /> : (
+          <div className="space-y-5">
+            {(() => {
+              const m = progress.measurements || [];
+              const latest = m[0] || {};
+              const ws = progress.workout_summary || {};
+              const daily = progress.nutrition_daily || [];
+              const meals30 = daily.reduce((a: number, d: any) => a + Number(d.meal_count || 0), 0);
+              return (
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Weight</p><p className="text-[16px] font-extrabold text-slate-900">{latest.weight_kg ? `${latest.weight_kg} kg` : '—'}</p></div>
+                  <div className="rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Body fat</p><p className="text-[16px] font-extrabold text-slate-900">{latest.body_fat_pct ? `${latest.body_fat_pct}%` : '—'}</p></div>
+                  <div className="rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Workouts (30d)</p><p className="text-[16px] font-extrabold text-slate-900">{ws.count ?? 0} · {ws.calories_burned ?? 0} kcal</p></div>
+                  <div className="rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Meals (30d)</p><p className="text-[16px] font-extrabold text-slate-900">{meals30}</p></div>
+                </div>
+              );
+            })()}
+
+            <div>
+              <h4 className="text-[12px] font-bold uppercase tracking-wide text-slate-400">Meal photos ({((progress.nutrition_photos || []).length)})</h4>
+              {((progress.nutrition_photos || []).length) === 0 ? <p className="mt-2 text-[12.5px] text-slate-500">No meal photos uploaded yet.</p> : (
+                <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+                  {(progress.nutrition_photos || []).map((p: any) => (
+                    <a key={p.id} href={p.photo_url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border border-slate-100 bg-slate-50">
+                      <img src={p.photo_url} alt={p.food_name} className="h-24 w-full object-cover" />
+                      <div className="px-2 py-1.5"><p className="truncate text-[11.5px] font-bold text-slate-800">{p.food_name}</p><p className="truncate text-[10.5px] text-slate-500">{formatDate(p.log_date)} · {Math.round(Number(p.calories || 0))} kcal</p></div>
+                    </a>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="grid gap-5 lg:grid-cols-2">
+              <div>
+                <h4 className="text-[12px] font-bold uppercase tracking-wide text-slate-400">Measurements</h4>
+                {((progress.measurements || []).length) === 0 ? <p className="mt-2 text-[12.5px] text-slate-500">No measurements recorded.</p> : (
+                  <div className="mt-2 overflow-x-auto">
+                    <table className="w-full min-w-[360px] text-left text-[12.5px]">
+                      <thead className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400"><tr><th className="py-2 font-semibold">Date</th><th className="py-2 font-semibold">Weight</th><th className="py-2 font-semibold">Body fat</th><th className="py-2 font-semibold">Waist</th></tr></thead>
+                      <tbody className="divide-y divide-slate-50">
+                        {(progress.measurements || []).slice(0, 12).map((x: any) => (
+                          <tr key={x.id}><td className="py-2 text-slate-600">{formatDate(x.recorded_at)}</td><td className="py-2 text-slate-700">{x.weight_kg ? `${x.weight_kg} kg` : '—'}</td><td className="py-2 text-slate-700">{x.body_fat_pct ? `${x.body_fat_pct}%` : '—'}</td><td className="py-2 text-slate-700">{x.waist_cm ? `${x.waist_cm} cm` : '—'}</td></tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <h4 className="mt-5 text-[12px] font-bold uppercase tracking-wide text-slate-400">Goals</h4>
+                {((progress.goals || []).length) === 0 ? <p className="mt-2 text-[12.5px] text-slate-500">No goals set.</p> : (
+                  <ul className="mt-2 space-y-2">
+                    {(progress.goals || []).map((g: any) => (
+                      <li key={g.id} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-[12.5px]">
+                        <div><p className="font-bold text-slate-800">{g.title}</p><p className="text-[11px] text-slate-500">{titleCase(g.goal_type)} · {g.status}</p></div>
+                        <span className="shrink-0 font-semibold text-slate-700">{g.current_value} / {g.target_value || '—'} {g.unit || ''}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div>
+                <h4 className="text-[12px] font-bold uppercase tracking-wide text-slate-400">Recent workouts</h4>
+                {((progress.workouts || []).length) === 0 ? <p className="mt-2 text-[12.5px] text-slate-500">No workouts logged.</p> : (
+                  <ul className="mt-2 space-y-2">
+                    {(progress.workouts || []).map((w: any, i: number) => (
+                      <li key={i} className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3 py-2 text-[12.5px]">
+                        <div><p className="font-bold text-slate-800">{w.workout_name}</p><p className="text-[11px] text-slate-500">{formatDate(w.completed_at)}</p></div>
+                        <span className="shrink-0 text-slate-600">{w.duration_mins} min · {w.calories_burned} kcal</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <h4 className="mt-5 text-[12px] font-bold uppercase tracking-wide text-slate-400">Recent meals</h4>
+                {((progress.nutrition_logs || []).length) === 0 ? <p className="mt-2 text-[12.5px] text-slate-500">No meals logged.</p> : (
+                  <ul className="mt-2 divide-y divide-slate-50">
+                    {(progress.nutrition_logs || []).slice(0, 15).map((l: any) => (
+                      <li key={l.id} className="flex items-center justify-between gap-3 py-2 text-[12.5px]">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {l.photo_url && <a href={l.photo_url} target="_blank" rel="noreferrer"><img src={l.photo_url} alt={l.food_name} className="h-10 w-10 rounded-lg object-cover" /></a>}
+                          <div className="min-w-0"><p className="truncate font-semibold text-slate-800">{l.food_name}</p><p className="text-[11px] text-slate-500">{formatDate(l.log_date)} · {titleCase(l.meal_type)}{Number(l.quantity || 0) > 0 ? ` · ${l.quantity} ${l.unit || 'g'}` : ''}</p></div>
+                        </div>
+                        <span className="shrink-0 text-slate-600">{Math.round(Number(l.calories || 0))} kcal</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

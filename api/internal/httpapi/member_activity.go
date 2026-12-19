@@ -3,7 +3,11 @@ package httpapi
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -714,17 +718,17 @@ func (s *Server) handleMyNutrition(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		logs := []map[string]any{}
-		rows, err := tx.Query(r.Context(), `SELECT id::text, meal_type, food_name, calories::float8, protein_g::float8, carbs_g::float8, fat_g::float8, COALESCE(notes,''), created_at
+		rows, err := tx.Query(r.Context(), `SELECT id::text, meal_type, food_name, COALESCE(quantity,0)::float8, COALESCE(unit,''), calories::float8, protein_g::float8, carbs_g::float8, fat_g::float8, COALESCE(notes,''), COALESCE(photo_url,''), created_at
 			FROM fitness.nutrition_logs WHERE user_id=$1 AND log_date=$2 ORDER BY created_at`, mc.User.ID, dateStr)
 		if err != nil {
 			return err
 		}
 		var cal, pro, carb, fat float64
 		for rows.Next() {
-			var id, mtype, food, notes string
-			var c, p, cb, f float64
+			var id, mtype, food, unit, notes, photo string
+			var qty, c, p, cb, f float64
 			var created time.Time
-			if err := rows.Scan(&id, &mtype, &food, &c, &p, &cb, &f, &notes, &created); err != nil {
+			if err := rows.Scan(&id, &mtype, &food, &qty, &unit, &c, &p, &cb, &f, &notes, &photo, &created); err != nil {
 				rows.Close()
 				return err
 			}
@@ -732,7 +736,7 @@ func (s *Server) handleMyNutrition(w http.ResponseWriter, r *http.Request) {
 			pro += p
 			carb += cb
 			fat += f
-			logs = append(logs, map[string]any{"id": id, "meal_type": mtype, "food_name": food, "calories": c, "protein_g": p, "carbs_g": cb, "fat_g": f, "notes": notes, "created_at": created})
+			logs = append(logs, map[string]any{"id": id, "meal_type": mtype, "food_name": food, "quantity": qty, "unit": unit, "calories": c, "protein_g": p, "carbs_g": cb, "fat_g": f, "notes": notes, "photo_url": photo, "created_at": created})
 		}
 		rows.Close()
 		hydrations := []map[string]any{}
@@ -797,10 +801,11 @@ func (s *Server) handleMyNutrition(w http.ResponseWriter, r *http.Request) {
 			key := dateOnly(d)
 			weekly = append(weekly, map[string]any{"date": key, "label": d.Format("Mon"), "calories": round2(weeklyLogs[key][0]), "water_ml": int(waterByDay[key])})
 		}
+		suggestions := nutritionSuggestions(cal, pro, fat, targetCal, targetPro, targetFat, water, targetWater, len(logs))
 		resp = map[string]any{"date": dateStr, "plan": dietPlan, "diet_plans": dietList, "logs": logs,
 			"totals": map[string]any{"calories": round2(cal), "protein_g": round2(pro), "carbs_g": round2(carb), "fat_g": round2(fat)},
 			"targets": map[string]any{"calories": targetCal, "protein_g": targetPro, "carbs_g": targetCarb, "fat_g": targetFat, "water_ml": targetWater},
-			"water_ml": water, "hydration_logs": hydrations, "activity": map[string]any{"steps": steps, "active_minutes": activeMins, "calories_burned": actCal}, "weekly": weekly}
+			"water_ml": water, "hydration_logs": hydrations, "activity": map[string]any{"steps": steps, "active_minutes": activeMins, "calories_burned": actCal}, "weekly": weekly, "suggestions": suggestions}
 		return nil
 	})
 	if err != nil {
@@ -811,14 +816,17 @@ func (s *Server) handleMyNutrition(w http.ResponseWriter, r *http.Request) {
 }
 
 type nutritionLogReq struct {
-	LogDate   string  `json:"log_date"`
-	MealType  string  `json:"meal_type"`
-	FoodName  string  `json:"food_name"`
-	Calories  float64 `json:"calories"`
-	ProteinG  float64 `json:"protein_g"`
-	CarbsG    float64 `json:"carbs_g"`
-	FatG      float64 `json:"fat_g"`
-	Notes     string  `json:"notes"`
+	LogDate   string   `json:"log_date"`
+	MealType  string   `json:"meal_type"`
+	FoodName  string   `json:"food_name"`
+	Quantity  *float64 `json:"quantity"`
+	Unit      string   `json:"unit"`
+	Calories  float64  `json:"calories"`
+	ProteinG  float64  `json:"protein_g"`
+	CarbsG    float64  `json:"carbs_g"`
+	FatG      float64  `json:"fat_g"`
+	Notes     string   `json:"notes"`
+	PhotoURL  string   `json:"photo_url"`
 }
 
 func (s *Server) handleAddNutritionLog(w http.ResponseWriter, r *http.Request) {
@@ -847,12 +855,37 @@ func (s *Server) handleAddNutritionLog(w http.ResponseWriter, r *http.Request) {
 	if req.MealType == "" {
 		req.MealType = "meal"
 	}
-	if req.MealType != "breakfast" && req.MealType != "lunch" && req.MealType != "dinner" && req.MealType != "snack" && req.MealType != "meal" {
+	if req.MealType != "breakfast" && req.MealType != "lunch" && req.MealType != "dinner" && req.MealType != "snack" && req.MealType != "meal" && req.MealType != "pre_workout" && req.MealType != "post_workout" {
 		writeErr(w, fail(400, "Invalid meal type."))
 		return
 	}
 	if req.Calories < 0 || req.Calories > 10000 || req.ProteinG < 0 || req.CarbsG < 0 || req.FatG < 0 || req.ProteinG > 1000 || req.CarbsG > 2000 || req.FatG > 1000 {
 		writeErr(w, fail(400, "Enter valid nutrition values."))
+		return
+	}
+	var qty *float64
+	if req.Quantity != nil {
+		if *req.Quantity < 0 || *req.Quantity > 10000 {
+			writeErr(w, fail(400, "Quantity must be between 0 and 10000."))
+			return
+		}
+		if *req.Quantity > 0 {
+			q := *req.Quantity
+			qty = &q
+		}
+	}
+	unit := strings.TrimSpace(req.Unit)
+	if len(unit) > 20 {
+		writeErr(w, fail(400, "Unit is too long."))
+		return
+	}
+	photo := strings.TrimSpace(req.PhotoURL)
+	if len(photo) > 500 {
+		writeErr(w, fail(400, "Photo URL is too long."))
+		return
+	}
+	if photo != "" && !strings.HasPrefix(photo, "https://res.cloudinary.com/") && !strings.HasPrefix(photo, "/api/backend/uploads/meals/") && !strings.HasPrefix(photo, "/api/uploads/meals/") {
+		writeErr(w, fail(400, "Invalid meal photo."))
 		return
 	}
 	var id uuid.UUID
@@ -861,8 +894,8 @@ func (s *Server) handleAddNutritionLog(w http.ResponseWriter, r *http.Request) {
 		if mc.Client != nil {
 			clientID = &mc.Client.ID
 		}
-		return tx.QueryRow(r.Context(), `INSERT INTO fitness.nutrition_logs (tenant_id, user_id, client_id, log_date, meal_type, food_name, calories, protein_g, carbs_g, fat_g, notes)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`, mc.TenantID, mc.User.ID, clientID, req.LogDate, req.MealType, name, req.Calories, req.ProteinG, req.CarbsG, req.FatG, nullStr(req.Notes)).Scan(&id)
+		return tx.QueryRow(r.Context(), `INSERT INTO fitness.nutrition_logs (tenant_id, user_id, client_id, log_date, meal_type, food_name, quantity, unit, calories, protein_g, carbs_g, fat_g, notes, photo_url)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`, mc.TenantID, mc.User.ID, clientID, req.LogDate, req.MealType, name, qty, nullStr(unit), req.Calories, req.ProteinG, req.CarbsG, req.FatG, nullStr(req.Notes), nullStr(photo)).Scan(&id)
 	})
 	if err != nil {
 		writeErr(w, err)
@@ -897,6 +930,256 @@ func (s *Server) handleDeleteNutritionLog(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w, 200, map[string]any{"ok": true})
+}
+
+func nutritionSuggestions(cal, pro, fat float64, targetCal, targetPro, targetFat, water, targetWater, mealCount int) []string {
+	out := []string{}
+	if mealCount == 0 {
+		out = append(out, "No meals logged yet today. Log your first meal to start tracking.")
+	}
+	remaining := float64(targetCal) - cal
+	if targetCal > 0 && remaining > 150 {
+		out = append(out, fmt.Sprintf("You have about %d kcal left today. Add a balanced snack with protein and fibre.", int(remaining)))
+	} else if targetCal > 0 && cal > float64(targetCal)*1.1 {
+		out = append(out, "You are above your calorie target today. Keep the next meal light and rich in vegetables.")
+	}
+	if targetPro > 0 && mealCount > 0 && pro < float64(targetPro)*0.7 {
+		out = append(out, fmt.Sprintf("Protein is low (%d g of %d g). Add eggs, paneer, dal, tofu or chicken.", int(pro), targetPro))
+	}
+	if targetWater > 0 && water < targetWater*60/100 {
+		out = append(out, fmt.Sprintf("You have had %d ml of water. Sip water to reach %d ml.", water, targetWater))
+	}
+	if targetFat > 0 && fat > float64(targetFat)*1.1 {
+		out = append(out, "Fat is above target. Choose grilled or steamed food for your next meal.")
+	}
+	if len(out) == 0 {
+		out = append(out, "Good job. Your calories, protein and water are on track today. Keep it up.")
+	}
+	if len(out) > 4 {
+		out = out[:4]
+	}
+	return out
+}
+
+// handleUploadMealPhoto accepts a meal photo and returns a hosted URL.
+func (s *Server) handleUploadMealPhoto(w http.ResponseWriter, r *http.Request) {
+	if _, err := s.memberContext(r); err != nil {
+		writeErr(w, err)
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 6<<20)
+	if err := r.ParseMultipartForm(6 << 20); err != nil {
+		writeErr(w, fail(400, "Upload a PNG, JPG or WebP photo up to 5 MB."))
+		return
+	}
+	file, _, err := r.FormFile("photo")
+	if err != nil {
+		writeErr(w, fail(400, "Choose a meal photo."))
+		return
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, 5<<20+1))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	if len(data) == 0 {
+		writeErr(w, fail(400, "The photo is empty."))
+		return
+	}
+	if len(data) > 5<<20 {
+		writeErr(w, fail(400, "Photo must be 5 MB or smaller."))
+		return
+	}
+	ext := ""
+	switch http.DetectContentType(data) {
+	case "image/png":
+		ext = ".png"
+	case "image/jpeg":
+		ext = ".jpg"
+	case "image/webp":
+		ext = ".webp"
+	default:
+		writeErr(w, fail(400, "Only PNG, JPG and WebP images are allowed."))
+		return
+	}
+	var url string
+	if s.cfg.CloudinaryConfigured() {
+		cdnURL, cerr := s.uploadToCloudinary(r.Context(), data, "meals")
+		if cerr != nil {
+			log.Printf("cloudinary meal photo upload failed: %v", cerr)
+			writeErr(w, fail(502, "Could not upload the photo to image storage. Please try again."))
+			return
+		}
+		url = cdnURL
+	} else {
+		dir := filepath.Join(s.cfg.UploadDir, "meals")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			writeErr(w, err)
+			return
+		}
+		filename := randomHex(12) + ext
+		if err := os.WriteFile(filepath.Join(dir, filename), data, 0o644); err != nil {
+			writeErr(w, err)
+			return
+		}
+		url = "/api/backend/uploads/meals/" + filename
+	}
+	writeJSON(w, 201, map[string]any{"photo_url": url})
+}
+
+type nutritionDayAgg struct {
+	cal, pro, carb, fat float64
+	count, photos       int
+}
+
+// handleNutritionHistory returns meals and photos for a day, month or year.
+func (s *Server) handleNutritionHistory(w http.ResponseWriter, r *http.Request) {
+	mc, err := s.memberContext(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	period := strings.TrimSpace(r.URL.Query().Get("period"))
+	if period == "" {
+		period = "month"
+	}
+	if period != "day" && period != "month" && period != "year" {
+		writeErr(w, fail(400, "Period must be day, month or year."))
+		return
+	}
+	dateStr := strings.TrimSpace(r.URL.Query().Get("date"))
+	if dateStr == "" {
+		dateStr = dateOnly(time.Now())
+	}
+	d, perr := time.Parse("2006-01-02", dateStr)
+	if perr != nil {
+		writeErr(w, fail(400, "Invalid date. Use YYYY-MM-DD."))
+		return
+	}
+	var from, to time.Time
+	switch period {
+	case "day":
+		from, to = d, d
+	case "month":
+		from = time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, time.UTC)
+		to = from.AddDate(0, 1, -1)
+	default:
+		from = time.Date(d.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
+		to = time.Date(d.Year(), 12, 31, 0, 0, 0, 0, time.UTC)
+	}
+	fromStr, toStr := from.Format("2006-01-02"), to.Format("2006-01-02")
+	logs := []map[string]any{}
+	photos := []map[string]any{}
+	days := []map[string]any{}
+	daysMap := map[string]*nutritionDayAgg{}
+	order := []string{}
+	var totCal, totPro, totCarb, totFat float64
+	err = s.db.WithAppTx(r.Context(), mc.txAuth(), func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `SELECT id::text, to_char(log_date,'YYYY-MM-DD'), meal_type, food_name, COALESCE(quantity,0)::float8, COALESCE(unit,''), calories::float8, protein_g::float8, carbs_g::float8, fat_g::float8, COALESCE(notes,''), COALESCE(photo_url,''), created_at
+			FROM fitness.nutrition_logs WHERE user_id=$1 AND log_date BETWEEN $2::date AND $3::date ORDER BY log_date DESC, created_at DESC LIMIT 500`, mc.User.ID, fromStr, toStr)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, ld, mtype, food, unit, notes, photo string
+			var qty, c, p, cb, f float64
+			var created time.Time
+			if err := rows.Scan(&id, &ld, &mtype, &food, &qty, &unit, &c, &p, &cb, &f, &notes, &photo, &created); err != nil {
+				return err
+			}
+			item := map[string]any{"id": id, "log_date": ld, "meal_type": mtype, "food_name": food, "quantity": qty, "unit": unit, "calories": c, "protein_g": p, "carbs_g": cb, "fat_g": f, "notes": notes, "photo_url": photo, "created_at": created}
+			logs = append(logs, item)
+			if photo != "" {
+				photos = append(photos, item)
+			}
+			a := daysMap[ld]
+			if a == nil {
+				a = &nutritionDayAgg{}
+				daysMap[ld] = a
+				order = append(order, ld)
+			}
+			a.cal += c
+			a.pro += p
+			a.carb += cb
+			a.fat += f
+			a.count++
+			if photo != "" {
+				a.photos++
+			}
+			totCal += c
+			totPro += p
+			totCarb += cb
+			totFat += f
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	for _, ld := range order {
+		a := daysMap[ld]
+		days = append(days, map[string]any{"date": ld, "calories": round2(a.cal), "protein_g": round2(a.pro), "carbs_g": round2(a.carb), "fat_g": round2(a.fat), "meal_count": a.count, "photo_count": a.photos})
+	}
+	writeJSON(w, 200, map[string]any{"period": period, "date": dateStr, "from": fromStr, "to": toStr, "logs": logs, "photos": photos, "days": days,
+		"totals": map[string]any{"calories": round2(totCal), "protein_g": round2(totPro), "carbs_g": round2(totCarb), "fat_g": round2(totFat), "meal_count": len(logs), "photo_count": len(photos)}})
+}
+
+// handleLeaderboard shows the weekly or monthly activity board.
+func (s *Server) handleLeaderboard(w http.ResponseWriter, r *http.Request) {
+	mc, err := s.memberContext(r)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	period := strings.TrimSpace(r.URL.Query().Get("period"))
+	if period != "month" {
+		period = "week"
+	}
+	since := "date_trunc('week', CURRENT_DATE)::date"
+	if period == "month" {
+		since = "date_trunc('month', CURRENT_DATE)::date"
+	}
+	q := fmt.Sprintf(`WITH w AS (SELECT user_id, COUNT(*)::int AS n FROM fitness.workout_logs WHERE completed_at::date >= %[1]s GROUP BY 1),
+		m AS (SELECT user_id, COUNT(*)::int AS n FROM fitness.nutrition_logs WHERE log_date >= %[1]s GROUP BY 1),
+		h AS (SELECT user_id, COUNT(*)::int AS n FROM fitness.hydration_logs WHERE log_date >= %[1]s GROUP BY 1)
+		SELECT u.id::text, u.full_name,
+			COALESCE(w.n,0)*10 + COALESCE(m.n,0)*2 + COALESCE(h.n,0) AS points,
+			COALESCE(w.n,0), COALESCE(m.n,0), COALESCE(h.n,0)
+		FROM platform.users u
+		LEFT JOIN w ON w.user_id=u.id LEFT JOIN m ON m.user_id=u.id LEFT JOIN h ON h.user_id=u.id
+		WHERE u.status='active' AND u.deleted_at IS NULL
+			AND (COALESCE(w.n,0) + COALESCE(m.n,0) + COALESCE(h.n,0)) > 0
+		ORDER BY points DESC, u.full_name ASC LIMIT 200`, since)
+	rows, err := s.db.Admin.Query(r.Context(), q)
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	defer rows.Close()
+	all := []map[string]any{}
+	meID := mc.User.ID.String()
+	meRank, mePoints, meWorkouts, meMeals, meWater := 0, 0, 0, 0, 0
+	rank := 0
+	for rows.Next() {
+		var uid, name string
+		var points, workouts, meals, water int
+		if err := rows.Scan(&uid, &name, &points, &workouts, &meals, &water); err != nil {
+			return
+		}
+		rank++
+		item := map[string]any{"rank": rank, "user_id": uid, "full_name": name, "points": points, "workouts": workouts, "meals": meals, "water": water, "is_me": uid == meID}
+		if uid == meID {
+			meRank, mePoints, meWorkouts, meMeals, meWater = rank, points, workouts, meals, water
+		}
+		if len(all) < 10 {
+			all = append(all, item)
+		}
+	}
+	writeJSON(w, 200, map[string]any{"period": period, "leaderboard": all,
+		"me": map[string]any{"rank": meRank, "points": mePoints, "workouts": meWorkouts, "meals": meMeals, "water": meWater}})
 }
 
 func (s *Server) handleAddHydration(w http.ResponseWriter, r *http.Request) {

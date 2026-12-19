@@ -626,6 +626,110 @@ func (s *Server) handleAdminGetUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"user": map[string]any{"id": id, "full_name": name, "email": email, "phone": phone, "status": status, "created_at": created, "last_login_at": lastLogin}, "roles": roles, "subscriptions": subs})
 }
 
+// handleAdminGetUserProgress returns a user's meals, photos, workouts and measurements for admins.
+func (s *Server) handleAdminGetUserProgress(w http.ResponseWriter, r *http.Request) {
+	id, err := parseUUID(chi.URLParam(r, "id"))
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
+	var name, email string
+	if err := s.db.Admin.QueryRow(r.Context(), `SELECT full_name, email FROM platform.users WHERE id=$1`, id).Scan(&name, &email); err != nil {
+		writeErr(w, fail(404, "User not found."))
+		return
+	}
+	measurements := []map[string]any{}
+	rows, err := s.db.Admin.Query(r.Context(), `SELECT id::text, COALESCE(weight_kg,0)::float8, COALESCE(body_fat_pct,0)::float8, COALESCE(waist_cm,0)::float8, COALESCE(bmi,0)::float8, COALESCE(notes,''), recorded_at
+		FROM fitness.measurements WHERE user_id=$1 ORDER BY recorded_at DESC LIMIT 24`, id)
+	if err == nil {
+		for rows.Next() {
+			var mid, notes string
+			var weight, bodyFat, waist, bmi float64
+			var at time.Time
+			if rows.Scan(&mid, &weight, &bodyFat, &waist, &bmi, &notes, &at) == nil {
+				measurements = append(measurements, map[string]any{"id": mid, "weight_kg": weight, "body_fat_pct": bodyFat, "waist_cm": waist, "bmi": bmi, "notes": notes, "recorded_at": at})
+			}
+		}
+		rows.Close()
+	}
+	goals := []map[string]any{}
+	rows, err = s.db.Admin.Query(r.Context(), `SELECT id::text, title, goal_type, COALESCE(current_value,0)::float8, COALESCE(target_value,0)::float8, COALESCE(unit,''), COALESCE(to_char(target_date,'YYYY-MM-DD'),''), status
+		FROM fitness.goals WHERE user_id=$1 ORDER BY CASE status WHEN 'active' THEN 0 ELSE 1 END, created_at DESC LIMIT 20`, id)
+	if err == nil {
+		for rows.Next() {
+			var gid, title, gtype, unit, targetDate, status string
+			var cur, target float64
+			if rows.Scan(&gid, &title, &gtype, &cur, &target, &unit, &targetDate, &status) == nil {
+				goals = append(goals, map[string]any{"id": gid, "title": title, "goal_type": gtype, "current_value": cur, "target_value": target, "unit": unit, "target_date": targetDate, "status": status})
+			}
+		}
+		rows.Close()
+	}
+	nutritionLogs := []map[string]any{}
+	nutritionPhotos := []map[string]any{}
+	rows, err = s.db.Admin.Query(r.Context(), `SELECT id::text, to_char(log_date,'YYYY-MM-DD'), meal_type, food_name, COALESCE(quantity,0)::float8, COALESCE(unit,''), calories::float8, protein_g::float8, carbs_g::float8, fat_g::float8, COALESCE(notes,''), COALESCE(photo_url,''), created_at
+		FROM fitness.nutrition_logs WHERE user_id=$1 ORDER BY log_date DESC, created_at DESC LIMIT 120`, id)
+	if err == nil {
+		for rows.Next() {
+			var lid, ld, mtype, food, unit, notes, photo string
+			var qty, c, p, cb, f float64
+			var created time.Time
+			if rows.Scan(&lid, &ld, &mtype, &food, &qty, &unit, &c, &p, &cb, &f, &notes, &photo, &created) == nil {
+				item := map[string]any{"id": lid, "log_date": ld, "meal_type": mtype, "food_name": food, "quantity": qty, "unit": unit, "calories": c, "protein_g": p, "carbs_g": cb, "fat_g": f, "notes": notes, "photo_url": photo, "created_at": created}
+				nutritionLogs = append(nutritionLogs, item)
+				if photo != "" && len(nutritionPhotos) < 60 {
+					nutritionPhotos = append(nutritionPhotos, item)
+				}
+			}
+		}
+		rows.Close()
+	}
+	nutritionDaily := []map[string]any{}
+	rows, err = s.db.Admin.Query(r.Context(), `SELECT to_char(log_date,'YYYY-MM-DD'), COALESCE(SUM(calories),0)::float8, COALESCE(SUM(protein_g),0)::float8, COUNT(*)::int
+		FROM fitness.nutrition_logs WHERE user_id=$1 AND log_date >= CURRENT_DATE - 29 GROUP BY 1 ORDER BY 1 DESC`, id)
+	if err == nil {
+		for rows.Next() {
+			var d string
+			var c, p float64
+			var cnt int
+			if rows.Scan(&d, &c, &p, &cnt) == nil {
+				nutritionDaily = append(nutritionDaily, map[string]any{"date": d, "calories": c, "protein_g": p, "meal_count": cnt})
+			}
+		}
+		rows.Close()
+	}
+	workouts := []map[string]any{}
+	rows, err = s.db.Admin.Query(r.Context(), `SELECT workout_name, duration_mins, calories_burned, completed_at FROM fitness.workout_logs WHERE user_id=$1 ORDER BY completed_at DESC LIMIT 12`, id)
+	if err == nil {
+		for rows.Next() {
+			var wname string
+			var dur, cal int
+			var at time.Time
+			if rows.Scan(&wname, &dur, &cal, &at) == nil {
+				workouts = append(workouts, map[string]any{"workout_name": wname, "duration_mins": dur, "calories_burned": cal, "completed_at": at})
+			}
+		}
+		rows.Close()
+	}
+	workoutCount, workoutMins, workoutCal := 0, 0, 0
+	_ = s.db.Admin.QueryRow(r.Context(), `SELECT COUNT(*)::int, COALESCE(SUM(duration_mins),0)::int, COALESCE(SUM(calories_burned),0)::int FROM fitness.workout_logs WHERE user_id=$1 AND completed_at >= now() - interval '30 days'`, id).Scan(&workoutCount, &workoutMins, &workoutCal)
+	waterDaily := []map[string]any{}
+	rows, err = s.db.Admin.Query(r.Context(), `SELECT to_char(log_date,'YYYY-MM-DD'), COALESCE(SUM(amount_ml),0)::int FROM fitness.hydration_logs WHERE user_id=$1 AND log_date >= CURRENT_DATE - 6 GROUP BY 1 ORDER BY 1 DESC`, id)
+	if err == nil {
+		for rows.Next() {
+			var d string
+			var ml int
+			if rows.Scan(&d, &ml) == nil {
+				waterDaily = append(waterDaily, map[string]any{"date": d, "water_ml": ml})
+			}
+		}
+		rows.Close()
+	}
+	writeJSON(w, 200, map[string]any{"user": map[string]any{"id": id, "full_name": name, "email": email},
+		"measurements": measurements, "goals": goals, "nutrition_logs": nutritionLogs, "nutrition_photos": nutritionPhotos, "nutrition_daily": nutritionDaily,
+		"workouts": workouts, "workout_summary": map[string]any{"count": workoutCount, "duration_mins": workoutMins, "calories_burned": workoutCal}, "water_daily": waterDaily})
+}
+
 func (s *Server) handleAdminUserStatus(w http.ResponseWriter, r *http.Request) {
 	actor := userFrom(r.Context())
 	id, err := parseUUID(chi.URLParam(r, "id"))

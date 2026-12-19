@@ -6,12 +6,14 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   Activity,
   BookOpen,
+  Camera,
   CheckCircle2,
   CreditCard,
   Download,
   Droplets,
   Dumbbell,
   Flame,
+  Images,
   LayoutDashboard,
   LogOut,
   MessageSquare,
@@ -21,6 +23,7 @@ import {
   Target,
   Trash2,
   TrendingUp,
+  Trophy,
   User,
 } from 'lucide-react';
 import { AppShell, type NavItem } from '@/components/Shell';
@@ -396,8 +399,15 @@ function NutritionSection({ call }: { call: any }) {
   const { toast } = useToast();
   const { data, loading, error, load } = useLoad(() => call('/me/nutrition'), [call]);
   const [mealOpen, setMealOpen] = useState(false);
-  const [f, setF] = useState<any>({ meal_type: 'breakfast', food_name: '', calories: 300, protein_g: 20, carbs_g: 35, fat_g: 10, notes: '' });
+  const [f, setF] = useState<any>({ meal_type: 'breakfast', food_name: '', quantity: '', unit: 'g', calories: 300, protein_g: 20, carbs_g: 35, fat_g: 10, notes: '', photo_url: '' });
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState('');
   const [busy, setBusy] = useState(false);
+  const resetMealForm = () => {
+    setF({ meal_type: 'breakfast', food_name: '', quantity: '', unit: 'g', calories: 300, protein_g: 20, carbs_g: 35, fat_g: 10, notes: '', photo_url: '' });
+    setPhotoFile(null);
+    setPhotoPreview('');
+  };
 
   if (loading && !data) return <PageLoader label="Loading nutrition…" />;
   if (error && !data) return <ErrorState message={error} onRetry={load} />;
@@ -419,10 +429,19 @@ function NutritionSection({ call }: { call: any }) {
   const addMeal = async (e: React.FormEvent) => {
     e.preventDefault(); setBusy(true);
     try {
-      await call('/me/nutrition/logs', { method: 'POST', body: { ...f, log_date: todayISO(), calories: Number(f.calories || 0), protein_g: Number(f.protein_g || 0), carbs_g: Number(f.carbs_g || 0), fat_g: Number(f.fat_g || 0) } });
+      let photoUrl = f.photo_url || '';
+      if (photoFile) {
+        const fd = new FormData();
+        fd.append('photo', photoFile);
+        const up = await call('/me/nutrition/photo', { method: 'POST', formData: fd });
+        photoUrl = up.photo_url || '';
+      }
+      const body: any = { ...f, photo_url: photoUrl, log_date: todayISO(), calories: Number(f.calories || 0), protein_g: Number(f.protein_g || 0), carbs_g: Number(f.carbs_g || 0), fat_g: Number(f.fat_g || 0) };
+      if (f.quantity !== '' && f.quantity !== null && f.quantity !== undefined) body.quantity = Number(f.quantity); else delete body.quantity;
+      await call('/me/nutrition/logs', { method: 'POST', body });
       toast('Meal logged.');
       setMealOpen(false);
-      setF({ meal_type: 'breakfast', food_name: '', calories: 300, protein_g: 20, carbs_g: 35, fat_g: 10, notes: '' });
+      resetMealForm();
       load();
     } catch (err: any) { toast(err.message || 'Could not log meal.', 'error'); } finally { setBusy(false); }
   };
@@ -461,6 +480,14 @@ function NutritionSection({ call }: { call: any }) {
             <p className="mt-3 text-[12px] text-slate-500">{(data.hydration_logs || []).length} hydration {Number((data.hydration_logs || []).length) === 1 ? 'entry' : 'entries'} today.</p>
           </Card>
 
+          <Card title="Daily suggestions" subtitle="Tips based on today's log">
+            <ul className="space-y-2">
+              {(data.suggestions || []).map((s: string, i: number) => (
+                <li key={i} className="flex items-start gap-2 text-[12.5px] text-slate-600"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-lime-500" />{s}</li>
+              ))}
+            </ul>
+          </Card>
+
           <Card title="Weekly calories" subtitle="Last 7 days" className="hidden xl:block">
             <WeeklyBars data={(data.weekly || []).map((d: any) => ({ label: d.label, calories: d.calories }))} dataKey="calories" height={150} color="#F97316" />
           </Card>
@@ -472,10 +499,13 @@ function NutritionSection({ call }: { call: any }) {
               <ul className="divide-y divide-slate-50">
                 {logs.map((l: any) => (
                   <li key={l.id} className="flex items-start justify-between gap-3 px-5 py-3">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2"><Badge tone="lime">{titleCase(l.meal_type)}</Badge><p className="text-[13px] font-bold text-slate-800">{l.food_name}</p></div>
-                      <p className="mt-1 text-[11.5px] text-slate-400">{Math.round(Number(l.calories || 0))} kcal · P {Math.round(Number(l.protein_g || 0))}g · C {Math.round(Number(l.carbs_g || 0))}g · F {Math.round(Number(l.fat_g || 0))}g</p>
-                      {l.notes && <p className="mt-0.5 text-[12px] text-slate-500">{l.notes}</p>}
+                    <div className="flex min-w-0 items-start gap-3">
+                      {l.photo_url && <a href={l.photo_url} target="_blank" rel="noreferrer" className="shrink-0"><img src={l.photo_url} alt={l.food_name} className="h-14 w-14 rounded-xl object-cover" /></a>}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2"><Badge tone="lime">{titleCase(l.meal_type)}</Badge><p className="text-[13px] font-bold text-slate-800">{l.food_name}</p></div>
+                        <p className="mt-1 text-[11.5px] text-slate-400">{Number(l.quantity || 0) > 0 ? `${l.quantity} ${l.unit || 'g'} · ` : ''}{Math.round(Number(l.calories || 0))} kcal · P {Math.round(Number(l.protein_g || 0))}g · C {Math.round(Number(l.carbs_g || 0))}g · F {Math.round(Number(l.fat_g || 0))}g</p>
+                        {l.notes && <p className="mt-0.5 text-[12px] text-slate-500">{l.notes}</p>}
+                      </div>
                     </div>
                     <button onClick={() => delLog(l)} className="shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Delete meal"><Trash2 size={14} /></button>
                   </li>
@@ -506,23 +536,141 @@ function NutritionSection({ call }: { call: any }) {
         </div>
       </div>
 
+      <div className="mt-5 grid gap-5 xl:grid-cols-[1.4fr_.6fr]">
+        <MealGallery call={call} />
+        <Leaderboard call={call} />
+      </div>
+
       {mealOpen && (
         <Modal open onClose={() => setMealOpen(false)} title="Log a meal" subtitle="Add what you ate to today's nutrition." size="md"
-          footer={<><Button variant="outline" onClick={() => setMealOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="meal-log-form" loading={busy}>Log meal</Button></>}>
+          footer={<><Button variant="outline" onClick={() => { setMealOpen(false); resetMealForm(); }}>Cancel</Button><Button variant="primary" type="submit" form="meal-log-form" loading={busy}>Log meal</Button></>}>
           <form id="meal-log-form" onSubmit={addMeal} className="space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Meal"><Select value={f.meal_type} onChange={(e) => setF({ ...f, meal_type: e.target.value })}><option value="breakfast">Breakfast</option><option value="lunch">Lunch</option><option value="dinner">Dinner</option><option value="snack">Snack</option><option value="pre_workout">Pre-workout</option><option value="post_workout">Post-workout</option></Select></Field>
               <Field label="Food / meal name" required><Input value={f.food_name} onChange={(e) => setF({ ...f, food_name: e.target.value })} required placeholder="e.g. Paneer bhurji with roti" /></Field>
+              <Field label="Quantity / weight"><Input type="number" min={0} step="any" value={f.quantity} onChange={(e) => setF({ ...f, quantity: e.target.value })} placeholder="e.g. 150" /></Field>
+              <Field label="Unit"><Select value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })}><option value="g">g (grams)</option><option value="ml">ml</option><option value="piece">piece</option><option value="bowl">bowl</option><option value="katori">katori</option><option value="plate">plate</option><option value="cup">cup</option><option value="roti">roti</option><option value="serving">serving</option></Select></Field>
               <Field label="Calories (kcal)" required><Input type="number" min={0} value={f.calories} onChange={(e) => setF({ ...f, calories: e.target.value })} required /></Field>
               <Field label="Protein (g)"><Input type="number" min={0} value={f.protein_g} onChange={(e) => setF({ ...f, protein_g: e.target.value })} /></Field>
               <Field label="Carbs (g)"><Input type="number" min={0} value={f.carbs_g} onChange={(e) => setF({ ...f, carbs_g: e.target.value })} /></Field>
               <Field label="Fat (g)"><Input type="number" min={0} value={f.fat_g} onChange={(e) => setF({ ...f, fat_g: e.target.value })} /></Field>
             </div>
+            <Field label="Meal photo" hint="PNG, JPG or WebP up to 5 MB. The photo is saved to your meal gallery.">
+              <input
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => {
+                  const file = e.target.files?.[0] || null;
+                  if (photoPreview) URL.revokeObjectURL(photoPreview);
+                  setPhotoFile(file);
+                  setPhotoPreview(file ? URL.createObjectURL(file) : '');
+                }}
+                className="input py-1.5 text-[12px]"
+              />
+            </Field>
+            {photoPreview && (
+              <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 p-2.5">
+                <img src={photoPreview} alt="Meal preview" className="h-16 w-16 rounded-lg object-cover" />
+                <button type="button" className="text-[12px] font-semibold text-slate-500 hover:text-red-600" onClick={() => { if (photoPreview) URL.revokeObjectURL(photoPreview); setPhotoFile(null); setPhotoPreview(''); }}>Remove photo</button>
+              </div>
+            )}
             <Field label="Notes"><Input value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} placeholder="Optional" /></Field>
           </form>
         </Modal>
       )}
     </div>
+  );
+}
+
+function MealGallery({ call }: { call: any }) {
+  const [period, setPeriod] = useState<'day' | 'month' | 'year'>('day');
+  const [date, setDate] = useState(todayISO());
+  const { data, loading, error, load } = useLoad(() => call(`/me/nutrition/history?period=${period}&date=${date}`), [call, period, date]);
+  const photos: any[] = data?.photos || [];
+  const days: any[] = data?.days || [];
+  const tot = data?.totals || {};
+  return (
+    <Card title="Meal gallery" subtitle="View your meals and photos by day, month or year" padded={false}>
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3">
+        <div className="flex gap-1.5">
+          {(['day', 'month', 'year'] as const).map((p) => (
+            <button key={p} type="button" onClick={() => setPeriod(p)} className={cx('rounded-lg px-3 py-1.5 text-[12px] font-semibold capitalize', period === p ? 'bg-[#0B1220] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200')}>{p}</button>
+          ))}
+        </div>
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value || todayISO())} className="input ml-auto w-auto py-1.5 text-[12px]" aria-label="Pick a date" />
+      </div>
+      {loading && !data ? <div className="p-5"><PageLoader label="Loading meals…" /></div> : error && !data ? <div className="p-5"><ErrorState message={error} onRetry={load} /></div> : data && (
+        <div className="p-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Meals</p><p className="text-[16px] font-extrabold text-slate-900">{tot.meal_count ?? 0}</p></div>
+            <div className="rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Calories</p><p className="text-[16px] font-extrabold text-slate-900">{Math.round(Number(tot.calories || 0))} kcal</p></div>
+            <div className="rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Protein</p><p className="text-[16px] font-extrabold text-slate-900">{Math.round(Number(tot.protein_g || 0))} g</p></div>
+            <div className="rounded-xl bg-slate-50 px-3 py-2.5"><p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Photos</p><p className="text-[16px] font-extrabold text-slate-900">{tot.photo_count ?? 0}</p></div>
+          </div>
+          <h4 className="mt-5 flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-slate-400"><Camera size={13} /> Photos ({photos.length})</h4>
+          {photos.length === 0 ? <p className="mt-2 text-[12.5px] text-slate-500">No meal photos in this {period}.</p> : (
+            <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {photos.map((p: any) => (
+                <a key={p.id} href={p.photo_url} target="_blank" rel="noreferrer" className="group overflow-hidden rounded-xl border border-slate-100 bg-slate-50">
+                  <img src={p.photo_url} alt={p.food_name} className="h-28 w-full object-cover transition group-hover:scale-[1.02]" />
+                  <div className="px-2.5 py-2">
+                    <p className="truncate text-[12px] font-bold text-slate-800">{p.food_name}</p>
+                    <p className="truncate text-[11px] text-slate-500">{formatDate(p.log_date)} · {Math.round(Number(p.calories || 0))} kcal{Number(p.quantity || 0) > 0 ? ` · ${p.quantity} ${p.unit || 'g'}` : ''}</p>
+                  </div>
+                </a>
+              ))}
+            </div>
+          )}
+          <h4 className="mt-5 flex items-center gap-1.5 text-[12px] font-bold uppercase tracking-wide text-slate-400"><Images size={13} /> Day-wise summary ({days.length})</h4>
+          {days.length === 0 ? <p className="mt-2 text-[12.5px] text-slate-500">No meals logged in this {period}.</p> : (
+            <div className="mt-2 overflow-x-auto">
+              <table className="w-full min-w-[420px] text-left text-[12.5px]">
+                <thead className="border-b border-slate-100 text-[11px] uppercase tracking-wide text-slate-400"><tr><th className="py-2 font-semibold">Date</th><th className="py-2 font-semibold">Meals</th><th className="py-2 font-semibold">Calories</th><th className="py-2 font-semibold">Protein</th><th className="py-2 font-semibold">Photos</th></tr></thead>
+                <tbody className="divide-y divide-slate-50">
+                  {days.slice(0, 90).map((d: any) => (
+                    <tr key={d.date}><td className="py-2 font-semibold text-slate-700">{formatDate(d.date)}</td><td className="py-2 text-slate-600">{d.meal_count}</td><td className="py-2 text-slate-600">{Math.round(Number(d.calories || 0))} kcal</td><td className="py-2 text-slate-600">{Math.round(Number(d.protein_g || 0))} g</td><td className="py-2 text-slate-600">{d.photo_count}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Leaderboard({ call }: { call: any }) {
+  const [period, setPeriod] = useState<'week' | 'month'>('week');
+  const { data, loading, error, load } = useLoad(() => call(`/me/leaderboard?period=${period}`), [call, period]);
+  const rows: any[] = data?.leaderboard || [];
+  const me = data?.me || {};
+  return (
+    <Card title="Leaderboard" subtitle="Points for workouts, meals and water logged" padded={false}>
+      <div className="flex gap-1.5 border-b border-slate-100 px-5 py-3">
+        {(['week', 'month'] as const).map((p) => (
+          <button key={p} type="button" onClick={() => setPeriod(p)} className={cx('rounded-lg px-3 py-1.5 text-[12px] font-semibold capitalize', period === p ? 'bg-[#0B1220] text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200')}>{p}</button>
+        ))}
+      </div>
+      {loading && !data ? <div className="p-5"><PageLoader label="Loading leaderboard…" /></div> : error && !data ? <div className="p-5"><ErrorState message={error} onRetry={load} /></div> : (
+        <div className="p-5">
+          <p className="mb-3 flex items-center gap-1.5 rounded-xl bg-lime-50 px-3 py-2 text-[12.5px] font-semibold text-lime-800"><Trophy size={14} /> Your rank: {me.rank > 0 ? `#${me.rank}` : '—'} · {me.points || 0} points</p>
+          {rows.length === 0 ? <p className="text-[12.5px] text-slate-500">No activity yet. Log a meal or a workout to join the board.</p> : (
+            <ul className="divide-y divide-slate-50">
+              {rows.map((u: any) => (
+                <li key={u.user_id} className="flex items-center justify-between gap-3 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className={cx('flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11.5px] font-bold', u.rank === 1 ? 'bg-amber-100 text-amber-700' : u.rank === 2 ? 'bg-slate-200 text-slate-700' : u.rank === 3 ? 'bg-orange-100 text-orange-700' : 'bg-slate-100 text-slate-500')}>{u.rank}</span>
+                    <div className="min-w-0"><p className="truncate text-[13px] font-bold text-slate-800">{u.full_name}{u.is_me ? ' (You)' : ''}</p><p className="text-[11px] text-slate-400">{u.workouts} workouts · {u.meals} meals · {u.water} water logs</p></div>
+                  </div>
+                  <span className="shrink-0 text-[13px] font-extrabold text-slate-900">{u.points} pts</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </Card>
   );
 }
 
