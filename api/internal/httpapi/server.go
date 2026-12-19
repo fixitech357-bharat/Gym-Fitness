@@ -93,6 +93,13 @@ func (s *Server) Router() http.Handler {
 			r.Get("/payments/invoices/{id}", s.handleGetInvoice)
 			r.Post("/payments/invoices/{id}/pay", s.handlePayInvoice)
 
+			// Member food library & workout guide read endpoints
+			r.Get("/food-library/meta", s.handleFoodLibraryMeta)
+			r.Get("/food-library/foods", s.handleFoodLibraryList)
+			r.Get("/food-library/foods/{slug}", s.handleFoodLibraryDetail)
+			r.Get("/food-library/highlights", s.handleFoodLibraryHighlights)
+			r.Get("/workout-guide", s.handleWorkoutGuide)
+
 			// Member / D2C portal APIs
 			r.Route("/me", func(r chi.Router) {
 				r.Get("/dashboard", s.handleMemberDashboard)
